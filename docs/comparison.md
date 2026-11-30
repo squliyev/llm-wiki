@@ -40,7 +40,7 @@ The criteria: **elegance** (clean, human-readable, doesn't clutter prompts), **t
 
 | Idea | From | In llm-wiki |
 |---|---|---|
-| Stable keys so a re-save updates instead of duplicating | Engram `topic_key` | `{#key}` on claims |
+| Stable keys so a re-save updates instead of duplicating | Engram `topic_key` | `<a id="key">` anchors on claims |
 | Review dates and expiry | Engram, Copilot Memory | `review_after`, `(effective: A..B)`, 90-day open-question warning |
 | Plan-first consolidation, lossless fixes, conservative deletes | Basic Memory reflect and defrag | `dream` |
 | Capture from merged PRs | Basic Memory CI capture | `wiki-capture-pr` |

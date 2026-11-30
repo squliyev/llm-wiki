@@ -12,6 +12,7 @@ import { isFeatureDoc, loadConfig, rootArg } from "./wiki-config.mjs";
 import {
   body,
   frontmatter,
+  lf,
   isCode,
   isRealDay,
   LOG_HEADING,
@@ -31,6 +32,10 @@ const STATUSES = new Set(["observed", "verified"]);
 const ALLOW_SECRET = "<!-- wiki-lint:allow-secret -->";
 
 const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const ANCHOR_OPEN = '<a id="';
+// A claim key: `- <a id="key"></a>Claim …`. GitHub renders it as a link target; `{#key}` doesn't render.
+const KEY_ANCHOR = /^<a id="([^"]*)"><\/a>/;
+const SOURCE_DELETED = /^~~\s*source deleted \(\d{4}-\d{2}-\d{2}\)/;
 const MOVED = "moved to Copilot Memory";
 const MOVED_RECEIPT = /^moved to Copilot Memory \((\d{4}-\d{2}-\d{2})\)$/;
 // Bracket and paren characters are excluded, so a run of unclosed `](` stays linear.
@@ -84,7 +89,7 @@ export function lintWiki(
   if (!existsSync(join(wiki, "index.md"))) return finish(errors, warnings, true);
 
   const pages = walk(wiki, undefined, reported).filter((p) => !SPECIAL.has(relative(wiki, p)));
-  const indexText = readFileSync(join(wiki, "index.md"), "utf8");
+  const indexText = lf(readFileSync(join(wiki, "index.md"), "utf8"));
   const indexMasked = maskFences(indexText);
   const indexed = new Set(links(indexMasked).map((l) => resolve(wiki, l)));
   /** @type {Map<string, string[]>} doc source → pages that cite it */
@@ -96,10 +101,11 @@ export function lintWiki(
   /** @type {Array<{ page: string, rel: string, text: string }>} */
   const linked = [];
   const missing = symbolLookup(grep);
+  const cfg = loadConfig(root);
 
   for (const page of pages) {
     const rel = relative(root, page);
-    const text = readFileSync(page, "utf8");
+    const text = lf(readFileSync(page, "utf8"));
     const fm = frontmatter(text);
     if (!fm) {
       errors.push(`${rel}: missing frontmatter`);
@@ -109,7 +115,11 @@ export function lintWiki(
     if (!TYPES.has(fm.type)) errors.push(`${rel}: type must be one of ${[...TYPES].join("|")}`);
     if (!STATUSES.has(fm.status)) errors.push(`${rel}: status must be observed|verified`);
     if (!fm.updated_at_commit) errors.push(`${rel}: missing updated_at_commit`);
-    if (fm.sources.length === 0) errors.push(`${rel}: no sources`);
+    const masked = maskFences(text);
+    if (fm.sources.length === 0 && !allSourcesDeleted(masked))
+      errors.push(
+        `${rel}: no sources → cite one, or strike every claim as ~~…~~ source deleted (YYYY-MM-DD)`,
+      );
     if (!indexed.has(page)) errors.push(`${rel}: not listed in index.md`);
     if (fm.review_after !== undefined) {
       if (!isDate(fm.review_after))
@@ -136,7 +146,6 @@ export function lintWiki(
           `${rel}: code source changed since ${ref}: ${path} (code citation; re-check)`,
         );
     }
-    const masked = maskFences(text);
     for (const line of body(masked).split("\n")) {
       if (/^- /.test(line) && !line.includes("(source:") && !line.startsWith("- ~~")) {
         errors.push(`${rel}: uncited claim: ${redact(line).slice(0, 60)}`);
@@ -151,7 +160,7 @@ export function lintWiki(
       checkClaims(
         masked,
         rel,
-        { today, owners, missing, lesson, cfg: loadConfig(root) },
+        { today, owners, missing, lesson, cfg, root },
         errors,
         warnings,
       ),
@@ -176,7 +185,7 @@ export function lintWiki(
       const keys = anchors.get(target ? resolve(dirname(page), target) : page);
       if (keys && !fragmentMatches(keys, decoded))
         errors.push(
-          `${rel}:${line}: link to missing key ${target}#${key} → add {#${key}} to the claim or fix the link`,
+          `${rel}:${line}: link to missing key ${target}#${key} → add <a id="${key}"></a> to the claim or fix the link`,
         );
     }
   }
@@ -185,7 +194,7 @@ export function lintWiki(
     warnings.push(
       `${wikiRel}: index-first navigation is getting long (${pages.length} pages, ${indexLines} index lines) → split pages by domain or add a search layer`,
     );
-  for (const doc of featureDocs(root)) {
+  for (const doc of featureDocs(root, cfg)) {
     if (!indexed.has(doc))
       errors.push(
         `${relative(root, doc)}: feature design/spec not in docs/wiki/index.md → add one line for it`,
@@ -281,9 +290,9 @@ function scanSecrets(root, dirs, errors, warnings) {
   }
 }
 
-/** @param {string} root */
-function featureDocs(root) {
-  const cfg = loadConfig(root);
+/** @param {string} root
+ * @param {import("./wiki-config.mjs").WikiConfig} cfg */
+function featureDocs(root, cfg) {
   return walk(join(root, cfg.featureDocs.dir), (n) => isFeatureDoc(cfg, n));
 }
 /**
@@ -410,12 +419,17 @@ function suffixEnd(tail, i) {
 function claimMeta(claim, { memory: parseMemory = false } = {}) {
   /** @type {{ review_after?: string, effective?: string }} */
   const fields = {};
+  const lead = claim.startsWith("- ") ? claim.slice(2) : claim;
   /** @type {string | undefined} */
-  let key;
+  let key = lead.match(KEY_ANCHOR)?.[1];
+  /** @type {string | undefined} */
+  let legacy;
   /** @type {string[]} */
   const memory = [];
   /** @type {Array<{ field: "review_after" | "effective" | "key" | "memory", msg: string }>} */
   const problems = [];
+  if (lead.indexOf(ANCHOR_OPEN, key === undefined ? 0 : 1) >= 0)
+    problems.push({ field: "key", msg: '<a id> must start the claim: - <a id="key"></a>Claim …' });
   const tail = afterCitation(claim);
   let i = 0;
   while (i < tail.length) {
@@ -461,24 +475,28 @@ function claimMeta(claim, { memory: parseMemory = false } = {}) {
       const end = tail.indexOf("}", i);
       if (end < 0) problems.push({ field: "key", msg: "unclosed {#…" });
       else {
-        key = tail.slice(i + 2, end);
+        legacy = tail.slice(i + 2, end);
         if (tail.slice(end + 1).trim())
           problems.push({ field: "key", msg: "{#key} must end the claim" });
+        if (key !== undefined) {
+          problems.push({ field: "key", msg: "both <a id> and {#key}: keep only the <a id>" });
+          legacy = undefined;
+        } else key = legacy;
       }
       break;
     } else i++;
   }
-  return { ...fields, key, memory, moved: tail.includes(MOVED), problems };
+  return { ...fields, key, legacy, memory, moved: tail.includes(MOVED), problems };
 }
 /**
  * @param {string} text
  * @param {string} rel
- * @param {{ today: string, owners: Map<string, string>, missing: (s: { name: string, dirs: string[] }) => boolean, lesson: boolean, cfg: import("./wiki-config.mjs").WikiConfig }} ctx
+ * @param {{ today: string, owners: Map<string, string>, missing: (s: { name: string, dirs: string[] }) => boolean, lesson: boolean, cfg: import("./wiki-config.mjs").WikiConfig, root: string }} ctx
  * @param {string[]} errors
  * @param {string[]} warnings
  * @returns {Set<string>} link targets on the page: valid keys (struck claims included) and heading anchors
  */
-function checkClaims(text, rel, { today, owners, missing, lesson, cfg }, errors, warnings) {
+function checkClaims(text, rel, { today, owners, missing, lesson, cfg, root }, errors, warnings) {
   /** @type {Set<string>} */
   const keys = new Set();
   /** @type {Set<string>} */
@@ -504,13 +522,13 @@ function checkClaims(text, rel, { today, owners, missing, lesson, cfg }, errors,
         errors.push(`${where}: moved receipt must be "${MOVED} (YYYY-MM-DD)" → fix it: ${excerpt}`);
       if (meta.key === undefined)
         errors.push(
-          `${where}: a moved lesson keeps its {#key} inside the strike → restore it: ${excerpt}`,
+          `${where}: a moved lesson keeps its <a id> key inside the strike → restore it: ${excerpt}`,
         );
       if (meta.memory.length)
         errors.push(`${where}: a moved lesson drops its memory suffix → remove it: ${excerpt}`);
     } else if ((!struck && meta.moved) || (struck && close < 0 && line.includes(MOVED)))
       errors.push(
-        `${where}: a moved lesson must be struck as - ~~<claim> (source: …) {#key}~~ ${MOVED} (YYYY-MM-DD) → fix it: ${excerpt}`,
+        `${where}: a moved lesson must be struck as - ~~<a id="key"></a><claim> (source: …)~~ ${MOVED} (YYYY-MM-DD) → fix it: ${excerpt}`,
       );
     if ((receipt || meta.memory.length) && !lesson)
       errors.push(
@@ -522,17 +540,19 @@ function checkClaims(text, rel, { today, owners, missing, lesson, cfg }, errors,
         `${where}: ${msg} → fix the suffix: ${excerpt}`,
       );
     }
+    if (meta.legacy !== undefined && meta.legacy === meta.key)
+      warnings.push(
+        `${where}: legacy {#${meta.key}} → move it to the start as - <a id="${meta.key}"></a>… ({#key} support ends in 0.3.0): ${excerpt}`,
+      );
     if (meta.key !== undefined) {
       if (!KEBAB.test(meta.key))
-        errors.push(
-          `${where}: claim key {#${meta.key}} must be kebab-case → rename it: ${excerpt}`,
-        );
+        errors.push(`${where}: claim key ${meta.key} must be kebab-case → rename it: ${excerpt}`);
       else {
         keys.add(meta.key);
         const first = owners.get(meta.key);
         if (!struck && first)
           errors.push(
-            `${where}: duplicate claim key {#${meta.key}}, also at ${first} → give one claim a new key`,
+            `${where}: duplicate claim key ${meta.key}, also at ${first} → give one claim a new key`,
           );
         else if (!struck) owners.set(meta.key, where);
       }
@@ -541,7 +561,7 @@ function checkClaims(text, rel, { today, owners, missing, lesson, cfg }, errors,
     if (meta.memory.length > 1)
       errors.push(`${where}: a lesson carries at most one memory suffix → keep one: ${excerpt}`);
     if (meta.memory.includes("(memory-candidate)") && meta.key === undefined)
-      errors.push(`${where}: a (memory-candidate) needs a {#key} → add one: ${excerpt}`);
+      errors.push(`${where}: a (memory-candidate) needs a key → start it with <a id="key"></a>: ${excerpt}`);
     if (meta.review_after !== undefined) {
       if (!isDate(meta.review_after))
         warnings.push(`${where}: claim review_after must be YYYY-MM-DD → fix the date: ${excerpt}`);
@@ -564,11 +584,68 @@ function checkClaims(text, rel, { today, owners, missing, lesson, cfg }, errors,
     let claim = line;
     for (let k = n + 1; /^[ \t]+\S/.test(lines[k]?.line ?? ""); k++)
       claim += ` ${lines[k]?.line.trim()}`;
+    for (const path of missingCitedPaths(claim, root))
+      errors.push(`${where}: cited file missing: ${path} → re-cite or strike the claim: ${excerpt}`);
     for (const sym of citedSymbols(claim, cfg))
       if (missing(sym))
         warnings.push(`${where}: cited symbol not found: ${sym.sym} → re-cite or strike the claim`);
   }
   return new Set([...keys, ...headings]);
+}
+/** @param {string} masked page text, fences blanked */
+function allSourcesDeleted(masked) {
+  const claims = body(masked).split("\n").filter((l) => l.startsWith("- "));
+  return (
+    claims.length > 0 &&
+    claims.every((l) => l.startsWith("- ~~") && SOURCE_DELETED.test(l.slice(l.indexOf("~~", 4))))
+  );
+}
+/**
+ * The text of each `(source: …)`, up to its closing paren; parens inside backticks or nested
+ * Markdown links don't close it.
+ * @param {string} claim
+ */
+function citationBodies(claim) {
+  /** @type {string[]} */
+  const out = [];
+  let at = claim.indexOf("(source:");
+  while (at >= 0) {
+    let tick = false;
+    let depth = 0;
+    let i = at + "(source:".length;
+    for (; i < claim.length && (tick || depth > 0 || claim[i] !== ")"); i++) {
+      if (claim[i] === "`") tick = !tick;
+      else if (!tick && claim[i] === "(") depth++;
+      else if (!tick && claim[i] === ")") depth--;
+    }
+    out.push(claim.slice(at + "(source:".length, i));
+    at = claim.indexOf("(source:", i);
+  }
+  return out;
+}
+/**
+ * Cited file paths that don't exist. A bare token counts as a path only when it has a `/` and a
+ * known file extension (so `design.md`, `§Headings` and symbols are skipped); placeholders (`<x>`),
+ * URLs and `components/schemas/…` are skipped. Markdown links are left to checkLinks.
+ * @param {string} claim
+ * @param {string} root
+ */
+function missingCitedPaths(claim, root) {
+  /** @type {string[]} */
+  const out = [];
+  for (const cite of citationBodies(claim)) {
+    for (const tok of cite.replace(/\[([^\]]*)\]\([^()\s]*\)/g, "$1").split(/[\s,;]+/)) {
+      let t = tok.replace(/^[`'"(]+/, "").replace(/[`'".,;:)]+$/, "");
+      if (!t || /[<>*{}$]|:\/\//.test(t) || t.startsWith("components/schemas/")) continue;
+      t = t.replace(/^[A-Za-z][\w-]*:(?=[^/\d])/, "").replace(/^\.\//, "");
+      t = (t.split("#")[0] ?? "").replace(/:\d+(?:-\d+)?$/, "");
+      const last = t.split("/").at(-1) ?? "";
+      const ext = last.includes(".") ? (last.split(".").at(-1) ?? "").toLowerCase() : "";
+      if (!t.includes("/") || t.startsWith("/") || !FILE_EXT.has(ext)) continue;
+      if (!existsSync(join(root, t))) out.push(t);
+    }
+  }
+  return [...new Set(out)];
 }
 /**
  * Backticked code symbols inside each `(source: …)`; paths, file names and `§` headings are not symbols.
@@ -615,6 +692,8 @@ function symbolLookup(grep) {
   /** @type {Map<string, boolean>} */
   const cache = new Map();
   return (/** @type {{ name: string, dirs: string[] }} */ { name, dirs }) => {
+    // Without a pathspec, git grep would search the whole repo, docs and wiki included.
+    if (!dirs.length) return false;
     const key = `${dirs.join(",")}:${name}`;
     let miss = cache.get(key);
     if (miss === undefined) {
@@ -714,7 +793,15 @@ function isMain() {
 if (isMain()) {
   const argv = process.argv.slice(2);
   const root = resolve(rootArg(argv, process.cwd()));
-  const { errors, warnings, skipped } = lintWiki(root, argv[0]);
+  /** @type {ReturnType<typeof lintWiki>} */
+  let result;
+  try {
+    result = lintWiki(root, argv[0]);
+  } catch (e) {
+    console.error(`error ${redactDiagnostic(/** @type {Error} */ (e).message)}`);
+    process.exit(1);
+  }
+  const { errors, warnings, skipped } = result;
   if (skipped) console.log("wiki:lint: no docs/wiki/index.md, skipping wiki checks");
   errors.push(...lintContext(root).errors);
   for (const w of warnings) console.warn(`warn  ${redactDiagnostic(w)}`);

@@ -594,36 +594,36 @@ test("claim keys: kebab-case, unique across active claims, found before a commen
   const { r, sha } = repo(
     withClaims(
       [
-        `- a ${CITE} {#shared-key}`,
-        `- b ${CITE} {#Bad_Key}`,
-        `- c ${CITE} {#two words}`,
-        `- d ${CITE} {#shared-key}`,
-        `- ~~e ${CITE} {#old-key}~~ superseded by [a](#shared-key) (2026-01-01)`,
-        `- f ${CITE} {#kept} <!-- wiki-lint:allow-secret -->`,
+        `- <a id="shared-key"></a>a ${CITE}`,
+        `- <a id="Bad_Key"></a>b ${CITE}`,
+        `- <a id="two words"></a>c ${CITE}`,
+        `- <a id="shared-key"></a>d ${CITE}`,
+        `- ~~<a id="old-key"></a>e ${CITE}~~ superseded by [a](#shared-key) (2026-01-01)`,
+        `- <a id="kept"></a>f ${CITE} <!-- wiki-lint:allow-secret -->`,
         `- g ${CITE} {#x} trailing`,
         "",
       ].join("\n"),
     ),
   );
-  addPage(r, sha, "other", `- h ${CITE} {#kept}\n- i ${CITE} {#old-key}\n`);
+  addPage(r, sha, "other", `- <a id="kept"></a>h ${CITE}\n- <a id="old-key"></a>i ${CITE}\n`);
   const e = hygiene(r).errors;
   const p = "docs/wiki/invariants/rule.md";
   assert.equal(e.length, 5, e.join("\n"));
-  assert.ok(e.some((x) => x.startsWith(`${p}:12: claim key {#Bad_Key} must be kebab-case`)));
-  assert.ok(e.some((x) => x.startsWith(`${p}:13: claim key {#two words}`)));
+  assert.ok(e.some((x) => x.startsWith(`${p}:12: claim key Bad_Key must be kebab-case`)));
+  assert.ok(e.some((x) => x.startsWith(`${p}:13: claim key two words`)));
   assert.ok(
-    e.some((x) => x.startsWith(`${p}:14: duplicate claim key {#shared-key}, also at ${p}:11`)),
+    e.some((x) => x.startsWith(`${p}:14: duplicate claim key shared-key, also at ${p}:11`)),
   );
   assert.ok(
     e.some((x) =>
-      x.startsWith(`${p}:16: duplicate claim key {#kept}, also at docs/wiki/invariants/other.md:9`),
+      x.startsWith(`${p}:16: duplicate claim key kept, also at docs/wiki/invariants/other.md:9`),
     ),
   );
   assert.ok(e.some((x) => x.startsWith(`${p}:17: {#key} must end the claim`)));
 });
 
 test("memory suffixes and moved receipts: lesson pages only, one suffix, keyed, well formed", () => {
-  const { r, sha } = repo(withClaims(`- r ${CITE} (memory-candidate) {#not-here}\n`));
+  const { r, sha } = repo(withClaims(`- <a id="not-here"></a>r ${CITE} (memory-candidate)\n`));
   /** @type {(rel: string, claims: string[]) => void} */
   const lessonPage = (rel, claims) => {
     mkdirSync(join(r, "docs/wiki", rel, ".."), { recursive: true });
@@ -635,36 +635,36 @@ test("memory suffixes and moved receipts: lesson pages only, one suffix, keyed, 
     appendFileSync(join(r, "docs/wiki/index.md"), `- [Lessons](${rel}): x\n`);
   };
   const quiet = [
-    `- a ${CITE} (memory-candidate) {#a}`,
-    `- b ${CITE} (review_after: 2027-01-01) (memory-candidate) {#b}`,
-    `- c ${CITE} (memory: unknown 2026-05-01) {#c}`,
+    `- <a id="a"></a>a ${CITE} (memory-candidate)`,
+    `- <a id="b"></a>b ${CITE} (review_after: 2027-01-01) (memory-candidate)`,
+    `- <a id="c"></a>c ${CITE} (memory: unknown 2026-05-01)`,
     `- d ${CITE} (memory: unknown 2026-05-01)`,
-    `- ~~e ${CITE} {#e}~~ moved to Copilot Memory (2026-05-01)`,
+    `- ~~<a id="e"></a>e ${CITE}~~ moved to Copilot Memory (2026-05-01)`,
     `- ~~f ${CITE} (memory-candidate {#f}~~ superseded by [a](#a) (2026-01-01)`,
     `- Quote \`(memory-candidate)\` in prose ${CITE}`,
-    `- g (source: docs/design.md §Design (memory-candidate)) {#g}`,
+    `- <a id="g"></a>g (source: docs/design.md §Design (memory-candidate))`,
     `- see [f](#f) ${CITE}`,
-    "- v (source: docs/design.md §`(source: x)` and `(memory-candidate)`) (memory-candidate) {#v}",
-    `- ~~w ${CITE} (memory: unknown moved to Copilot Memory) {#w}~~ superseded by [a](#a) (2026-01-01)`,
+    '- <a id="v"></a>v (source: docs/design.md §`(source: x)` and `(memory-candidate)`) (memory-candidate)',
+    `- ~~<a id="w"></a>w ${CITE} (memory: unknown moved to Copilot Memory)~~ superseded by [a](#a) (2026-01-01)`,
   ];
   const bad = [
-    `- h ${CITE} (memory-candiate) {#h}`,
-    `- i ${CITE} (memory: unknown 2026-02-30) {#i}`,
+    `- <a id="h"></a>h ${CITE} (memory-candiate)`,
+    `- <a id="i"></a>i ${CITE} (memory: unknown 2026-02-30)`,
     `- j ${CITE} (memory: unknown 2026-06-01X {#j}`,
-    `- k ${CITE} (memory-candidate) (memory: unknown 2026-05-01) {#k}`,
-    `- l ${CITE} (memory-candidate) (review_after: 2027-01-01) {#l}`,
+    `- <a id="k"></a>k ${CITE} (memory-candidate) (memory: unknown 2026-05-01)`,
+    `- <a id="l"></a>l ${CITE} (memory-candidate) (review_after: 2027-01-01)`,
     `- m ${CITE} (memory-candidate)`,
-    `- ~~n ${CITE} {#n}~~ moved to Copilot Memory (2026-02-30)`,
-    `- ~~o ${CITE} {#o}~~ moved to Copilot Memory (2026-05-01) later`,
+    `- ~~<a id="n"></a>n ${CITE}~~ moved to Copilot Memory (2026-02-30)`,
+    `- ~~<a id="o"></a>o ${CITE}~~ moved to Copilot Memory (2026-05-01) later`,
     `- ~~p ${CITE}~~ moved to Copilot Memory (2026-05-01)`,
-    `- ~~q ${CITE} (memory-candidate) {#q}~~ moved to Copilot Memory (2026-05-01)`,
+    `- ~~<a id="q"></a>q ${CITE} (memory-candidate)~~ moved to Copilot Memory (2026-05-01)`,
     `- s ${CITE} moved to Copilot Memory (2026-05-01)`,
     `- ~~t ${CITE} {#t} moved to Copilot Memory (2026-05-01)`,
     `- x ${CITE} (review_after: 2027-01-01 (memory-candidate)`,
-    `- ~~y ${CITE} (memory-candidate (other) {#y}~~ moved to Copilot Memory (2026-05-01)`,
+    `- ~~<a id="y"></a>y ${CITE} (memory-candidate (other)~~ moved to Copilot Memory (2026-05-01)`,
   ];
   lessonPage("lessons.md", [...quiet, ...bad]);
-  lessonPage("lessons/api.md", [`- u ${CITE} (memory-candidate) {#u}`]);
+  lessonPage("lessons/api.md", [`- <a id="u"></a>u ${CITE} (memory-candidate)`]);
   const e = hygiene(r).errors;
   const l = "docs/wiki/lessons.md";
   const first = 9 + quiet.length;
@@ -683,14 +683,14 @@ test("memory suffixes and moved receipts: lesson pages only, one suffix, keyed, 
     [2, /unclosed \(memory…/],
     [3, /at most one memory suffix/],
     [4, /must follow the dates/],
-    [5, /needs a \{#key\}/],
+    [5, /needs a key/],
     [6, /moved receipt must be/],
     [7, /moved receipt must be/],
-    [8, /keeps its \{#key\}/],
+    [8, /keeps its <a id> key/],
     [9, /drops its memory suffix/],
     [10, /must be struck/],
     [11, /must be struck/],
-    [12, /needs a \{#key\}/],
+    [12, /needs a key/],
     [13, /unclosed \(memory…/],
   ]))
     assert.ok(
@@ -704,8 +704,8 @@ test("links to a claim key must resolve on the target page; struck keys still re
   const { r, sha } = repo(
     withClaims(
       [
-        `- a ${CITE} {#here}`,
-        `- ~~b ${CITE} {#old}~~ superseded by [a](#here) (2026-01-01)`,
+        `- <a id="here"></a>a ${CITE}`,
+        `- ~~<a id="old"></a>b ${CITE}~~ superseded by [a](#here) (2026-01-01)`,
         `- see [x](rule.md#old), [y](#here), [z](other.md#there), [w](https://x.com/a#b), [v](../../design.md#design) ${CITE}`,
         `- bad [m](rule.md#missing), [n](#missing), [o](sub/../rule.md#missing), [p](other.md#here) ${CITE}`,
         `<!-- [q](rule.md#nope) -->`,
@@ -715,7 +715,7 @@ test("links to a claim key must resolve on the target page; struck keys still re
       ].join("\n"),
     ),
   );
-  addPage(r, sha, "other", `- t ${CITE} {#there}\n## More notes!\n`);
+  addPage(r, sha, "other", `- <a id="there"></a>t ${CITE}\n## More notes!\n`);
   appendFileSync(join(r, "docs/wiki/index.md"), "- [k](invariants/rule.md#lost): k\n");
   const e = hygiene(r).errors;
   assert.deepEqual(
@@ -750,7 +750,7 @@ test("the size trigger warns once above 50 pages or 150 index lines", () => {
 test("a clean wiki with every hygiene suffix has no errors or warnings", () => {
   const { r } = repo(
     withClaims(
-      `- a [self](#all-suffixes) ${CITE} (review_after: 2027-01-01) (effective: 2026-01-01..2026-12-31) {#all-suffixes}\n`,
+      `- <a id="all-suffixes"></a>a [self](#all-suffixes) ${CITE} (review_after: 2027-01-01) (effective: 2026-01-01..2026-12-31)\n`,
       "review_after: 2027-01-01\n",
     ),
   );
@@ -760,7 +760,7 @@ test("a clean wiki with every hygiene suffix has no errors or warnings", () => {
 
 test("hygiene diagnostics redact secrets in the claim excerpt", () => {
   const token = TOKENS["npm token"][0] ?? "";
-  const { r } = repo(withClaims(`- ${token} ${CITE} {#Bad_Key}\n`));
+  const { r } = repo(withClaims(`- <a id="Bad_Key"></a>${token} ${CITE}\n`));
   const res = hygiene(r);
   assert.ok(
     res.errors.some((e) => e.includes("must be kebab-case") && e.includes("[redacted npm token]")),
@@ -776,7 +776,7 @@ test("malformed suffix markers on long claims lint fast", () => {
     `- d ${"(source:".repeat(12_000)}`,
     // `](#` stresses fragmentLinks; a bare `](` run is slow in the older links() (out of S3).
     `- e [a${"](#".repeat(50_000)} ${CITE}`,
-    `- f ${CITE} ${"x".repeat(100_000)} {#ok}`,
+    `- <a id="ok"></a>f ${CITE} ${"x".repeat(100_000)}`,
     "<!--".repeat(5_000),
   ];
   const { r } = repo(withClaims(`${lines.join("\n")}\n`));
@@ -938,7 +938,7 @@ test("fenced code blocks are skipped by structural checks but still scanned for 
   const res = hygiene(r);
   assert.deepEqual(res.errors, [
     "docs/wiki/invariants/rule.md:23: possible npm token → remove it and rotate the credential",
-    "docs/wiki/invariants/rule.md:25: link to missing key #fenced-heading → add {#fenced-heading} to the claim or fix the link",
+    "docs/wiki/invariants/rule.md:25: link to missing key #fenced-heading → add <a id=\"fenced-heading\"></a> to the claim or fix the link",
   ]);
 });
 
@@ -955,7 +955,7 @@ test("fragments match after percent-decoding and case-folding; malformed ones ar
   const { r } = repo(
     withClaims(
       [
-        `- ok [a](#Foo), [b](#a%20b), [c](#HERE), [d](rule.md#a-B) ${CITE} {#here}`,
+        `- <a id="here"></a>ok [a](#Foo), [b](#a%20b), [c](#HERE), [d](rule.md#a-B) ${CITE}`,
         `- bad [e](#%), [f](rule.md#%FF), [g](#a%20c) ${CITE}`,
         "## Foo",
         "## a b",
@@ -1000,4 +1000,89 @@ test("open questions older than 90 days warn on the active page only", () => {
   assert.deepEqual(res.warnings, [
     "docs/wiki/open-questions.md:10: open since 2026-03-02 → decide, accept the default with a decider, or defer",
   ]);
+});
+
+/** @type {(sha: string, claims: string, sources?: string) => string} */
+const pageWith = (sha, claims, sources = `\n  - {path: docs/design.md, ref: ${sha}}`) =>
+  `---\ntitle: Rule\ntype: invariant\nstatus: verified\nsources:${sources}\nupdated_at_commit: ${sha}\n---\n${claims}`;
+
+test("no code or contract dirs: the symbol check is skipped without a repo-wide grep", () => {
+  const { r } = repo((sha) => pageWith(sha, "- A rule. (source: `nowhereFn`)\n"));
+  writeFileSync(join(r, "llm-wiki.config.json"), '{ "codeDirs": [], "contractDirs": [] }');
+  const grep = mock.fn(() => 1);
+  const { errors, warnings } = lintWiki(r, undefined, { grep });
+  assert.equal(grep.mock.callCount(), 0);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(warnings.filter((w) => /symbol/.test(w)), []);
+});
+test("a bad config fails the lint with the file name", () => {
+  const { r } = repo(good);
+  writeFileSync(join(r, "llm-wiki.config.json"), '{ "codeDirs": ["/abs"] }');
+  assert.throws(() => lintWiki(r), /llm-wiki\.config\.json: codeDirs/);
+});
+test("claim-level citation paths must exist", () => {
+  const { r } = repo((sha) =>
+    pageWith(
+      sha,
+      [
+        "- Ok. (source: docs/design.md §Design, `src/a.ts:1`, docs/design.md#design, design.md, `components/schemas/Gone`, docs/raw/<note>.md)",
+        "- Ok link. (source: [design](../../design.md); rationale: docs/design.md)",
+        "- Gone. (source: docs/gone.md §X)",
+        "- Gone code. (source: `src/b.ts`; rationale:docs/raw/x.md)",
+        "- Gone link. (source: [n](../../nope.md))",
+        "- Gone label. (source: rationale: docs/raw/y.md:3#top)",
+        "- ~~Old. (source: docs/old.md)~~ source deleted (2026-01-02)",
+      ].join("\n") + "\n",
+    ),
+  );
+  const e = lintWiki(r).errors;
+  assert.deepEqual(
+    e.flatMap((x) => x.match(/cited file missing: (\S+)/)?.[1] ?? []),
+    ["docs/gone.md", "src/b.ts", "docs/raw/x.md", "docs/raw/y.md"],
+    e.join("\n"),
+  );
+  // A broken Markdown link is reported once, by the link check.
+  assert.equal(e.filter((x) => x.includes("nope.md")).length, 1, e.join("\n"));
+});
+test("sources: [] is allowed only when every claim is struck as source deleted", () => {
+  const deleted = "- ~~A rule. (source: docs/gone.md)~~ source deleted (2026-01-02)\n";
+  const ok = repo((sha) => pageWith(sha, deleted, " []"));
+  assert.deepEqual(lintWiki(ok.r).errors, []);
+  for (const claims of ["", `${deleted}- Live. (source: docs/design.md)\n`, "- ~~x~~ superseded by [y](rule.md) (2026-01-01)\n"]) {
+    const bad = repo((sha) => pageWith(sha, claims, " []"));
+    assert.match(lintWiki(bad.r).errors.join("\n"), /no sources/, JSON.stringify(claims));
+  }
+});
+test("claim keys: <a id> prefix; legacy {#key} warns; both is an error", () => {
+  const { r } = repo((sha) =>
+    pageWith(
+      sha,
+      [
+        '- <a id="new-key"></a>A rule. (source: docs/design.md) — see [old](rule.md#old-key)',
+        '- ~~<a id="old-key"></a>Old. (source: docs/design.md)~~ superseded by [new](rule.md#new-key) (2026-01-01)',
+        "- Legacy, see [l](rule.md#legacy-key). (source: docs/design.md) {#legacy-key}",
+        '- <a id="both"></a>Both. (source: docs/design.md) {#both}',
+        '- <a id="Bad_Key"></a>Bad. (source: docs/design.md)',
+        '- Late <a id="late"></a>anchor. (source: docs/design.md)',
+        '- <a id="new-key"></a>Dup. (source: docs/design.md) — [m](rule.md#missing)',
+      ].join("\n") + "\n",
+    ),
+  );
+  const { errors, warnings } = lintWiki(r);
+  const e = errors.join("\n");
+  const legacy = warnings.filter((w) => /legacy/.test(w));
+  assert.equal(legacy.length, 1, legacy.join("\n"));
+  assert.match(legacy[0] ?? "", /:11: legacy \{#legacy-key\}.*<a id="legacy-key"><\/a>/);
+  assert.match(e, /:12: .*both <a id> and \{#key\}/);
+  assert.match(e, /:13: claim key Bad_Key must be kebab-case/);
+  assert.match(e, /:14: .*<a id> must start the claim/);
+  assert.match(e, /:15: duplicate claim key new-key/);
+  assert.match(e, /link to missing key rule\.md#missing → add <a id="missing"><\/a>/);
+  assert.equal(errors.length, 5, e);
+});
+test("CRLF pages lint like LF pages", () => {
+  const { r } = repo((sha) => good(sha).replaceAll("\n", "\r\n"));
+  writeFileSync(join(r, "docs/wiki/index.md"), "# Wiki index\r\n- [Rule](invariants/rule.md): r\r\n");
+  assert.deepEqual(lintWiki(r).errors, []);
+  assert.deepEqual([...loggedBlobs("# Log\r\nSources: a b.md@abc1234\r\n")], [["a b.md", "abc1234"]]);
 });

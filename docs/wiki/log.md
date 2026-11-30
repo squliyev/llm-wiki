@@ -23,3 +23,7 @@ Sources: .github/workflows/README.md@29aa85f, docs/guide.md@3eb617b
 ## [2026-11-30] ingest | install.sh
 Recorded after a manual /wiki-curator ingest.
 Sources: install.sh@d01b1ee
+
+## [2026-11-30] ingest | guide.md, comparison.md
+Recorded after a manual /wiki-curator ingest.
+Sources: docs/guide.md@704f0e2, docs/comparison.md@b08022c

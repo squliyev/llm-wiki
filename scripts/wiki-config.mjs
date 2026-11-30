@@ -41,21 +41,47 @@ export function loadConfig(root) {
     if (!user || typeof user !== "object" || Array.isArray(user))
       throw new Error(`${CONFIG_FILE}: must be a JSON object`);
   }
+  const unknown = Object.keys(user).filter((k) => !(k in DEFAULTS) && k !== "$schema");
+  if (unknown.length) throw new Error(`${CONFIG_FILE}: unknown key ${unknown.join(", ")}`);
   return {
     codeDirs: dirs(user.codeDirs, "codeDirs") ?? DEFAULTS.codeDirs,
     contractDirs: dirs(user.contractDirs, "contractDirs") ?? DEFAULTS.contractDirs,
-    featureDocs: { ...DEFAULTS.featureDocs, ...(user.featureDocs ?? {}) },
-    commandParity:
-      user.commandParity === undefined || user.commandParity === null
-        ? null
-        : {
-            ciWorkflow: ".github/workflows/ci.yml",
-            ciJob: "ci",
-            preCommitScript: "pre-commit",
-            ...user.commandParity,
-          },
+    featureDocs: featureDocs(user.featureDocs),
+    commandParity: commandParity(user.commandParity),
     reviewWorkflow: workflowName(user.reviewWorkflow),
   };
+}
+
+/** @param {unknown} v */
+const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** @param {unknown} v */
+function featureDocs(v) {
+  if (v === undefined) return DEFAULTS.featureDocs;
+  if (!isObject(v)) throw new Error(`${CONFIG_FILE}: featureDocs must be an object`);
+  const { dir, names, ...rest } = /** @type {Record<string, unknown>} */ (v);
+  if (Object.keys(rest).length)
+    throw new Error(`${CONFIG_FILE}: featureDocs: unknown key ${Object.keys(rest).join(", ")}`);
+  if (names !== undefined && (!Array.isArray(names) || names.some((n) => typeof n !== "string" || !n)))
+    throw new Error(`${CONFIG_FILE}: featureDocs.names must be an array of file names`);
+  return {
+    dir: dir === undefined ? DEFAULTS.featureDocs.dir : repoDir(dir, "featureDocs.dir"),
+    names: /** @type {string[] | undefined} */ (names) ?? DEFAULTS.featureDocs.names,
+  };
+}
+
+/** @param {unknown} v @returns {CommandParity | null} */
+function commandParity(v) {
+  if (v === undefined || v === null) return null;
+  if (!isObject(v)) throw new Error(`${CONFIG_FILE}: commandParity must be an object or null`);
+  const p = { ciWorkflow: ".github/workflows/ci.yml", ciJob: "ci", preCommitScript: "pre-commit", ...v };
+  const extra = Object.keys(p).filter((k) => !["ciWorkflow", "ciJob", "preCommitScript"].includes(k));
+  if (extra.length) throw new Error(`${CONFIG_FILE}: commandParity: unknown key ${extra.join(", ")}`);
+  for (const k of /** @type {const} */ (["ciWorkflow", "ciJob"]))
+    if (typeof p[k] !== "string" || !p[k]) throw new Error(`${CONFIG_FILE}: commandParity.${k} must be a string`);
+  if (p.preCommitScript !== null && (typeof p.preCommitScript !== "string" || !p.preCommitScript))
+    throw new Error(`${CONFIG_FILE}: commandParity.preCommitScript must be a string or null`);
+  return /** @type {CommandParity} */ (p);
 }
 
 /** @param {unknown} v */
@@ -73,9 +99,25 @@ function workflowName(v) {
  */
 function dirs(v, key) {
   if (v === undefined) return undefined;
-  if (!Array.isArray(v) || v.some((d) => typeof d !== "string" || !d || d.includes("..")))
+  if (!Array.isArray(v))
     throw new Error(`${CONFIG_FILE}: ${key} must be an array of repo-relative directories`);
-  return v.map((d) => d.replace(/\/+$/, ""));
+  return [...new Set(v.map((d) => repoDir(d, key)))];
+}
+
+/**
+ * A repo-relative directory, normalised: `./src/` → `src`. The value becomes a git pathspec and a
+ * path prefix, so absolute paths, `..`, empty segments and pathspec magic (`:`) are refused.
+ * @param {unknown} d
+ * @param {string} key
+ */
+function repoDir(d, key) {
+  const bad = () => new Error(`${CONFIG_FILE}: ${key}: ${JSON.stringify(d)} is not a repo-relative directory`);
+  if (typeof d !== "string") throw bad();
+  const norm = d.replace(/\\/g, "/").replace(/^(\.\/)+/, "").replace(/\/+$/, "");
+  if (!norm || norm === "." || norm.startsWith("/") || /^[A-Za-z]:/.test(norm) || norm.startsWith(":"))
+    throw bad();
+  if (norm.split("/").some((s) => s === "" || s === "." || s === "..")) throw bad();
+  return norm;
 }
 
 /**

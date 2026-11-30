@@ -19,8 +19,8 @@ import {
 } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { packageManager, rootArg, runScript } from "./wiki-config.mjs";
+import { join, resolve } from "node:path";
+import { loadConfig, packageManager, rootArg, runScript } from "./wiki-config.mjs";
 import { lintWiki } from "./wiki-lint.mjs";
 import { blobOf, DELETED, dreamDueLine, pendingSources, SPECIAL, walk } from "./wiki-pending.mjs";
 
@@ -45,17 +45,50 @@ function git(cwd, args) {
  * @returns {Map<string, string>}
  */
 export function snapshotDirty(root) {
-  const parts = git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]).split("\0");
   /** @type {Map<string, string>} */
   const out = new Map();
+  for (const path of statusPaths(root))
+    out.set(path, existsSync(join(root, path)) ? blobOf(root, path) : "deleted");
+  return out;
+}
+
+/**
+ * Dirty and untracked paths, NUL-separated so spaces and non-ASCII names arrive unquoted.
+ * @param {string} root
+ * @param {string[]} [pathspec]
+ */
+function statusPaths(root, pathspec = []) {
+  const args = ["status", "--porcelain=v1", "-z", "--untracked-files=all"];
+  const parts = git(root, pathspec.length ? [...args, "--", ...pathspec] : args).split("\0");
+  /** @type {string[]} */
+  const out = [];
   for (let i = 0; i < parts.length; i++) {
     const entry = parts[i] ?? "";
     if (entry.length < 4) continue;
-    const path = entry.slice(3);
+    out.push(entry.slice(3));
+    // A rename's second field is its old path.
     if (entry[0] === "R" || entry[0] === "C") i++;
-    out.set(path, existsSync(join(root, path)) ? blobOf(root, path) : "deleted");
   }
   return out;
+}
+
+/**
+ * Wiki files the working tree changed or added that still exist.
+ * @param {string} root
+ * @param {string} [wikiRel]
+ */
+export function wikiChanges(root, wikiRel = WIKI) {
+  return statusPaths(root, [wikiRel]).filter((p) => existsSync(join(root, p)));
+}
+
+/**
+ * @param {string} root
+ * @param {string} wikiRel
+ */
+function untrackedIn(root, wikiRel) {
+  return git(root, ["ls-files", "-z", "--others", "--exclude-standard", "--", wikiRel])
+    .split("\0")
+    .filter(Boolean);
 }
 
 /**
@@ -81,9 +114,7 @@ export function outsideWikiChanges(before, after, wikiRel = WIKI) {
  */
 export function discardWikiRun(root, wikiRel = WIKI) {
   let diff = git(root, ["diff", "HEAD", "--", wikiRel]);
-  const untracked = git(root, ["ls-files", "--others", "--exclude-standard", "--", wikiRel])
-    .split("\n")
-    .filter(Boolean);
+  const untracked = untrackedIn(root, wikiRel);
   // --no-index exits 1 when the files differ, so it can't go through git().
   for (const p of untracked)
     diff += spawnSync("git", ["diff", "--no-index", "--", "/dev/null", p], {
@@ -241,10 +272,7 @@ function fail(msg) {
  * @param {string} root
  */
 function audit(root) {
-  const changed = git(root, ["status", "--porcelain", "-uall", "--", WIKI])
-    .split("\n")
-    .map((l) => l.slice(3).trim())
-    .filter((p) => p && existsSync(join(root, p)));
+  const changed = wikiChanges(root);
   const all = walk(join(root, WIKI)).map((f) => f.slice(root.length + 1));
   const isPage = (/** @type {string} */ p) =>
     p.endsWith(".md") && !SPECIAL.has(p.split("/").pop() ?? "");
@@ -298,6 +326,14 @@ function main() {
   }
 
   const root = git(cwd, ["rev-parse", "--show-toplevel"]).trim();
+  // Paths in log.md and the wiki are relative to the toplevel; a subdirectory root would mix the two.
+  if (realpathSync(resolve(cwd)) !== realpathSync(root))
+    fail(`${cwd} is not the git toplevel ${root}; run from the repository root or pass --root ${root}`);
+  try {
+    loadConfig(root);
+  } catch (e) {
+    fail(/** @type {Error} */ (e).message);
+  }
   const cmd = (/** @type {string} */ script) => runScript(packageManager(root), script);
 
   if (has("--record")) {
@@ -337,6 +373,13 @@ function main() {
   const { safe, unsafe } = splitSafeSources(pending);
   for (const p of unsafe)
     console.error(`wiki:sync: skipped ${JSON.stringify(p.path)}: unsafe characters in path`);
+  const failSkipped = () => {
+    if (!unsafe.length) return;
+    console.error(
+      `wiki:sync: ${unsafe.length} pending source(s) skipped → rename them to plain path characters, or ingest by hand with /wiki-curator and record them`,
+    );
+    process.exit(1);
+  };
   if (safe.length === 0) {
     console.log(
       unsafe.length
@@ -344,6 +387,7 @@ function main() {
         : "wiki:sync: wiki up to date (0 agent calls)",
     );
     if (has("--audit")) audit(root);
+    failSkipped();
     return;
   }
   if (git(root, ["status", "--porcelain", "--", WIKI]).trim())
@@ -399,13 +443,14 @@ function main() {
 
   if (run.message) console.log(`\n${run.message}\n`);
   console.log(git(root, ["diff", "--stat", "--", WIKI]).trimEnd());
-  const untracked = git(root, ["ls-files", "--others", "--exclude-standard", "--", WIKI]).trim();
-  if (untracked) console.log(`new: ${untracked.split("\n").join(", ")}`);
+  const untracked = untrackedIn(root, WIKI);
+  if (untracked.length) console.log(`new: ${untracked.join(", ")}`);
   console.log(
     `wiki:sync: ${paths.length} source(s), ${seconds} s, premium requests: ${run.premium ?? "?"}`,
   );
   console.log("Review with `git diff docs/wiki` (and new files above); commit when you agree.");
   if (has("--audit")) audit(root);
+  failSkipped();
 }
 
 function isMain() {

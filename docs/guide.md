@@ -113,7 +113,7 @@ Capture writes its own `capture` line as a receipt (`sh scripts/wiki-hook.sh cap
 
 ## Copilot Memory
 
-One home per fact. A lesson starts in `lessons.md`. Capture tags it `(memory-candidate)` with a `{#key}` only if it fits in one sentence of at most 200 characters, code, tests, config or fixtures show both the behaviour and the reason, it holds for anyone in the repo, and it records no human decision.
+One home per fact. A lesson starts in `lessons.md`. Capture tags it `(memory-candidate)` with an `<a id="key"></a>` anchor only if it fits in one sentence of at most 200 characters, code, tests, config or fixtures show both the behaviour and the reason, it holds for anyone in the repo, and it records no human decision.
 
 `/wiki-curator store-memories` moves tagged lessons to Copilot Memory:
 

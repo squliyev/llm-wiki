@@ -41,8 +41,36 @@ test("commandParity: {} turns the check on with defaults", () => {
 test("bad JSON and bad dirs fail with the file name", () => {
   assert.throws(() => loadConfig(dir("{ nope")), /llm-wiki\.config\.json: invalid JSON/);
   assert.throws(() => loadConfig(dir("[]")), /must be a JSON object/);
-  assert.throws(() => loadConfig(dir('{ "codeDirs": ["../x"] }')), /codeDirs must be/);
   assert.throws(() => loadConfig(dir('{ "codeDirs": "src" }')), /codeDirs must be/);
+  for (const bad of ["../x", "a/../b", "/abs", "", ".", "a//b", ":(exclude)x", "C:/x", 3])
+    assert.throws(
+      () => loadConfig(dir(JSON.stringify({ codeDirs: [bad] }))),
+      /llm-wiki\.config\.json: codeDirs: .* is not a repo-relative directory/,
+      String(bad),
+    );
+});
+
+test("dirs are normalised", () => {
+  const cfg = loadConfig(dir('{ "codeDirs": ["./src/", "src", "lib//"], "featureDocs": { "dir": "./specs/" } }'));
+  assert.deepEqual(cfg.codeDirs, ["src", "lib"]);
+  assert.equal(cfg.featureDocs.dir, "specs");
+});
+
+test("nested and unknown keys are validated with the file name", () => {
+  const bad = {
+    '{ "codeDir": ["src"] }': /unknown key codeDir/,
+    '{ "featureDocs": "docs" }': /featureDocs must be an object/,
+    '{ "featureDocs": { "dir": 1 } }': /featureDocs\.dir/,
+    '{ "featureDocs": { "names": "spec.md" } }': /featureDocs\.names must be/,
+    '{ "featureDocs": { "name": [] } }': /featureDocs: unknown key name/,
+    '{ "commandParity": [] }': /commandParity must be an object/,
+    '{ "commandParity": { "ciJob": 1 } }': /commandParity\.ciJob must be a string/,
+    '{ "commandParity": { "preCommitScript": false } }': /preCommitScript must be a string or null/,
+    '{ "commandParity": { "ciJobs": "x" } }': /commandParity: unknown key ciJobs/,
+  };
+  for (const [json, re] of Object.entries(bad))
+    assert.throws(() => loadConfig(dir(json)), (e) => /^llm-wiki\.config\.json: /.test(e.message) && re.test(e.message), json);
+  assert.equal(loadConfig(dir('{ "$schema": "x", "commandParity": { "preCommitScript": null } }')).commandParity?.preCommitScript, null);
 });
 
 test("feature doc names: exact or *-suffix", () => {

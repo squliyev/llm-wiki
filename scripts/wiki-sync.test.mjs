@@ -5,7 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { copilotEnv, ingestPrompt, ingestToolFlags, splitSafeSources } from "./wiki-sync.mjs";
+import {
+  copilotEnv,
+  discardWikiRun,
+  ingestPrompt,
+  ingestToolFlags,
+  splitSafeSources,
+  wikiChanges,
+} from "./wiki-sync.mjs";
 
 const SYNC = fileURLToPath(new URL("./wiki-sync.mjs", import.meta.url));
 
@@ -95,8 +102,10 @@ test("sync skips an unsafe source with a warning: not in the prompt, args or log
     encoding: "utf8",
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
   });
-  assert.equal(run.status, 0, run.stderr);
+  // The safe source is still ingested and recorded, but the run fails so the skip isn't missed.
+  assert.equal(run.status, 1, run.stderr);
   assert.match(run.stderr, /skipped "docs\/raw\/bad \$\(id\)\.md": unsafe/);
+  assert.match(run.stderr, /1 pending source\(s\) skipped/);
   const args = readFileSync(seen, "utf8");
   assert.match(args, /ingest --auto docs\/raw\/good\.md$/m);
   assert.ok(!args.includes("bad"));
@@ -105,4 +114,45 @@ test("sync skips an unsafe source with a warning: not in the prompt, args or log
   const log = readFileSync(join(r, "docs/wiki/log.md"), "utf8");
   assert.match(log, /^Sources: docs\/raw\/good\.md@\w+$/m);
   assert.ok(!log.includes("bad"));
+});
+
+/** @type {(cwd: string, ...a: string[]) => string} */
+const gitIn = (cwd, ...a) => execFileSync("git", a, { cwd, encoding: "utf8" }).trim();
+function wikiRepo() {
+  const r = mkdtempSync(join(tmpdir(), "ws-"));
+  gitIn(r, "init", "-q");
+  mkdirSync(join(r, "docs/wiki"), { recursive: true });
+  writeFileSync(join(r, "docs/wiki/index.md"), "# Index\n");
+  writeFileSync(join(r, "docs/wiki/log.md"), "# Wiki log\n");
+  gitIn(r, "add", "-A");
+  gitIn(r, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "base");
+  return r;
+}
+
+test("sync refuses a --root or working directory that isn't the git toplevel", () => {
+  const r = wikiRepo();
+  mkdirSync(join(r, "pkg"));
+  for (const [args, cwd] of [[["--root", join(r, "pkg"), "--check"], r], [["--check"], join(r, "pkg")]]) {
+    const run = spawnSync(process.execPath, [SYNC, ...args], { cwd, encoding: "utf8" });
+    assert.equal(run.status, 1, run.stdout);
+    assert.match(run.stderr, /is not the git toplevel .*run from the repository root/);
+  }
+  const ok = spawnSync(process.execPath, [SYNC, "--root", r, "--check"], { cwd: join(r, "pkg"), encoding: "utf8" });
+  assert.equal(ok.status, 0, ok.stderr);
+  writeFileSync(join(r, "llm-wiki.config.json"), '{ "codeDirs": ["../up"] }');
+  const bad = spawnSync(process.execPath, [SYNC, "--check"], { cwd: r, encoding: "utf8" });
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /^wiki:sync: llm-wiki\.config\.json: codeDirs/m);
+});
+
+test("wiki paths with spaces and non-ASCII names survive the status parse and the discard", () => {
+  const r = wikiRepo();
+  const name = "docs/wiki/näme with space.md";
+  writeFileSync(join(r, name), "new\n");
+  writeFileSync(join(r, "docs/wiki/index.md"), "# Index\nchanged\n");
+  assert.deepEqual(wikiChanges(r).sort(), ["docs/wiki/index.md", name].sort());
+  const saved = discardWikiRun(r);
+  const diff = readFileSync(join(r, saved), "utf8");
+  assert.ok(diff.includes("+new"), diff);
+  assert.equal(gitIn(r, "status", "--porcelain", "--", "docs/wiki"), "");
 });

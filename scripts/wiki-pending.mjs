@@ -86,8 +86,11 @@ export function links(text) {
     .map((m) => m[1] ?? "")
     .filter((l) => !/^[a-z]+:/i.test(l));
 }
+/** Markdown read from disk may be CRLF; every parser here works on LF. @param {string} text */
+export const lf = (text) => text.replaceAll("\r\n", "\n");
 /** @param {string} text */
 export function body(text) {
+  text = lf(text);
   return text.replace(/^---\n[\s\S]*?\n---\n?/, "");
 }
 /**
@@ -97,6 +100,7 @@ export function body(text) {
  * @param {string} text
  */
 export function maskFences(text) {
+  text = lf(text);
   const b = body(text);
   /** @type {{ char: string, len: number } | undefined} */
   let open;
@@ -135,7 +139,7 @@ function commentOpenAfter(line, inComment) {
 }
 /** @param {string} text */
 export function frontmatter(text) {
-  const m = text.match(/^---\n([\s\S]*?)\n---/);
+  const m = lf(text).match(/^---\n([\s\S]*?)\n---/);
   if (!m) return null;
   const fm = m[1] ?? "";
   /** @param {string} k */
@@ -171,7 +175,7 @@ export function blobOf(root, path) {
 export function loggedBlobs(logText) {
   /** @type {Map<string, string>} */
   const out = new Map();
-  for (const line of logText.split("\n")) {
+  for (const line of lf(logText).split("\n")) {
     const m = line.match(/^Sources:\s*(.+)$/);
     if (!m) continue;
     for (const item of (m[1] ?? "").split(",")) {

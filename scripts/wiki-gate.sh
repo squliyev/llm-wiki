@@ -112,13 +112,13 @@ git worktree add -q --detach "$work/tip" "$tip"
 # Lint errors and (capture) pending sources already on the base are not this run's fault.
 lint_errors() {
   local out
-  out=$(cd "$1" && node scripts/wiki-lint.mjs 2>&1 || true)
+  out=$(cd "$1" || exit 0; node scripts/wiki-lint.mjs 2>&1) || true
   grep -q '^wiki:lint: ' <<<"$out" || { echo "::error::wiki:lint did not finish: $(oneline "$(head -n1 <<<"$out")")" >&2; return 1; }
   grep '^error ' <<<"$out" | sed -E 's/:[0-9]+:/:/' | sort || true
 }
 pending() {
   local out
-  out=$(cd "$1" && node scripts/wiki-sync.mjs --check 2>&1 || true)
+  out=$(cd "$1" || exit 0; node scripts/wiki-sync.mjs --check 2>&1) || true
   grep -q '^wiki:sync: ' <<<"$out" || { echo "::error::wiki:sync --check did not finish: $(oneline "$(head -n1 <<<"$out")")" >&2; return 1; }
   grep '^pending ' <<<"$out" | sort || true
 }

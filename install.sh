@@ -92,7 +92,9 @@ base=${base:-main}
 schedule=${schedule:-1}
 [[ "$schedule" =~ ^[01]$ ]] || die "invalid schedule in .llm-wiki-version: $schedule"
 # Values end up in YAML and in perl replacements, so allow only plain names.
-[[ "$base" =~ ^[A-Za-z0-9._/-]+$ ]] && git check-ref-format --branch "$base" >/dev/null 2>&1 || die "invalid --base: $base"
+if ! [[ "$base" =~ ^[A-Za-z0-9._/-]+$ ]] || ! git check-ref-format --branch "$base" >/dev/null 2>&1; then
+  die "invalid --base: $base"
+fi
 [ -z "$reviewer" ] || [[ "$reviewer" =~ ^[A-Za-z0-9-]+$ ]] || die "invalid --reviewer: $reviewer"
 
 if [ -f "$target/pnpm-lock.yaml" ]; then

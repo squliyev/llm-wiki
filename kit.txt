@@ -16,6 +16,7 @@ scripts/wiki-pending.mjs
 scripts/wiki-capture-queue.mjs
 scripts/wiki-redact.mjs
 scripts/wiki-gate.sh
+scripts/wiki-dispatch.mjs
 scripts/wiki-hook.sh
 docs/wiki/SCHEMA.md
 docs/raw/decisions/_template.md

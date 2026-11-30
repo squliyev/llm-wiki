@@ -138,7 +138,18 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - name: Dispatch CI and Wiki check
+      # main, not the bot branch: the agent can't choose what gets dispatched.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            .github/workflows
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Dispatch CI, Wiki check and the review workflow
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ needs.safe_outputs.outputs.created_pr_number }}
@@ -156,14 +167,11 @@ jobs:
             echo "::error::PR #$PR is $head_repo:$head_ref → $base; expected a branch of this repo into main."
             exit 1
           fi
-          # Optional: only workflows that exist on main and declare workflow_dispatch.
-          for wf in ci.yml wiki-check.yml; do
-            if gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/$wf?ref=main" --jq .content 2>/dev/null | base64 -d | grep -q workflow_dispatch; then
-              gh workflow run "$wf" --repo "$GITHUB_REPOSITORY" --ref "$head_ref"
-              echo "Dispatched $wf for #$PR."
-            else
-              echo "Skipped $wf: missing, or no workflow_dispatch trigger."
-            fi
+          # Only workflows on main that declare workflow_dispatch (scripts/wiki-dispatch.mjs).
+          wfs=$(node scripts/wiki-dispatch.mjs)
+          for wf in $wfs; do
+            gh workflow run "$wf" --repo "$GITHUB_REPOSITORY" --ref "$head_ref"
+            echo "Dispatched $wf for #$PR."
           done
 
 timeout-minutes: 30

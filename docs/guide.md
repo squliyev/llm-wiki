@@ -134,6 +134,7 @@ One home per fact. A lesson starts in `lessons.md`. Capture tags it `(memory-can
 | `codeDirs` | `["src", "test", "scripts"]` | Where cited code symbols are looked up (`git grep -w`). Files here are never tracked as wiki sources: the agent reads code directly. |
 | `contractDirs` | `[]` | Also searched for cited symbols (for example an API operation id). `components/schemas/<Name>` citations are checked only here, so only when this is set. |
 | `featureDocs` | `{"dir": "docs/features", "names": ["design.md", "spec.md", "*-spec.md"]}` | Feature designs and specs that must have an index line (lint error otherwise). A name starting with `*` matches a suffix. |
+| `reviewWorkflow` | `null` (off) | A workflow file name under `.github/workflows/` (for example `"review.yml"`) that the bots dispatch on their PR branch, like `ci.yml` and `wiki-check.yml`, when it declares `workflow_dispatch`. Use it for an automated PR review. |
 | `commandParity` | `null` (off) | When set, lint checks that the check command under `## Verify` in `AGENTS.md` matches the CI job and the pre-commit script. Fields: `ciWorkflow` (default `.github/workflows/ci.yml`), `ciJob` (default `ci`), `preCommitScript` (default `pre-commit`; `null` skips the package.json check). |
 
 Directories are repo-relative and may not contain `..`. Invalid JSON is an error.

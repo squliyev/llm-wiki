@@ -126,6 +126,8 @@ test("pnpm repo with base, reviewer and no schedule", () => {
   }
   assert.match(read(dir, ".github/workflows/wiki-maintain.md"), /^ {2}# schedule:$/m);
   assert.match(read(dir, ".github/workflows/wiki-check.yml"), /branches: \[develop\]/);
+  // Lint resolves cited commits; a shallow clone would fail it on any wiki that cites one.
+  assert.match(read(dir, ".github/workflows/wiki-check.yml"), /fetch-depth: 0/);
   assert.doesNotMatch(read(dir, ".github/skills/wiki-curator/SKILL.md"), /npm run wiki:/);
 });
 

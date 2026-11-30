@@ -31,13 +31,15 @@ wiki-maintain (weekly | dispatch)          wiki-capture-pr (PR merged into main)
         ▼
   safe_outputs: 1 draft PR, branch wiki-bot/…
         ▼
-  checks job (code): PR is this repo → main, then dispatches ci.yml and wiki-check.yml
-        on the branch, each only if it exists and declares workflow_dispatch
+  checks job (code): PR is this repo → main, then dispatches ci.yml, wiki-check.yml and the
+        configured reviewWorkflow on the branch, each only if it exists on main and declares
+        workflow_dispatch (scripts/wiki-dispatch.mjs, from a main checkout)
         (PRs opened with GITHUB_TOKEN start no workflows; dispatches do)
 ```
 
 - **Why a separate job:** the agent can write the workspace's `.git` (a hook or `core.fsmonitor` would run during any later `git` command) and files the host copies after it finishes (gh-aw's session-state copy follows a planted symlink into the host's directories). So nothing runs on the agent's runner after the agent to decide publishing. Before the agent starts, a step uploads the base commit as the `wiki-base` artifact. The `wiki_gate` job then runs on a fresh runner: it checks out `main`, verifies the recorded commit is on it, checks that commit out and downloads the `agent` artifact, which holds the bundle.
 - **The gate script:** `wiki_gate` runs `bash "$T/scripts/wiki-gate.sh" <capture|maintain>` with `WIKI_GATE_TRUSTED` (the checkout), `WIKI_GATE_BASE` (the recorded commit) and `WIKI_GATE_OUT` (the downloaded artifact). The script comes from the base commit, never from the agent's workspace. It fetches the exact bundle `safe_outputs` will apply, then runs `wiki-lint` and `wiki-sync --check` on the base and on the tip in two throwaway worktrees. `safe_outputs` needs `wiki_gate` and runs only if it succeeded; a missing artifact, script or mode fails the job (fail closed).
+- **Dispatch:** the `checks` job checks out `main` (not the bot branch), so the agent can't change which workflows run. `scripts/wiki-dispatch.mjs` lists those that exist and declare `workflow_dispatch` in their top-level `on:` (comments ignored); a broken `llm-wiki.config.json` fails the job.
 - **Paths:** maintain may change only `docs/wiki/**` (deletes included). Capture may change `docs/wiki/**`, add `docs/raw/decisions/*.md` notes (not `_template.md`) and add lines (a RESOLVE answer) to other `docs/**/*.md`; removing a line there, a binary edit, a delete or a non-`.md` file fails the gate. Renames count as a delete plus an add.
 - **Pending sources:** PRs don't run `wiki:sync`, and the Wiki check only warns. Capture ingests what is pending after each merge, skipping a source an open `wiki-bot/*` draft already ingests; its gate fails only on sources newly pending at the tip. Maintain ingests everything left, and its gate fails if any remains (`--check --strict`). Merge bot drafts oldest first: `log.md`'s latest physical `Sources:` line wins.
 - **Concurrency:** captures queue (`queue: max`) and run one at a time. Two open bot PRs can both append to `log.md`; union merge (`.gitattributes`) resolves local merges, but GitHub's web merge doesn't apply it, so the second PR may need a local rebase.

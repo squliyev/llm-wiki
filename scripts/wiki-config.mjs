@@ -11,6 +11,7 @@ export const CONFIG_FILE = "llm-wiki.config.json";
  *   contractDirs: string[],
  *   featureDocs: { dir: string, names: string[] },
  *   commandParity: CommandParity | null,
+ *   reviewWorkflow: string | null,
  * }} WikiConfig
  */
 
@@ -20,6 +21,7 @@ export const DEFAULTS = {
   contractDirs: [],
   featureDocs: { dir: "docs/features", names: ["design.md", "spec.md", "*-spec.md"] },
   commandParity: null,
+  reviewWorkflow: null,
 };
 
 /**
@@ -52,7 +54,16 @@ export function loadConfig(root) {
             preCommitScript: "pre-commit",
             ...user.commandParity,
           },
+    reviewWorkflow: workflowName(user.reviewWorkflow),
   };
+}
+
+/** @param {unknown} v */
+function workflowName(v) {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== "string" || !/^[A-Za-z0-9._-]+\.ya?ml$/.test(v) || v.startsWith("."))
+    throw new Error(`${CONFIG_FILE}: reviewWorkflow must be a file name under .github/workflows/ (for example "review.yml")`);
+  return v;
 }
 
 /**

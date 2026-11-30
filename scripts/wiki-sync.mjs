@@ -20,7 +20,7 @@ import {
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { packageManager, rootArg, runScript } from "./wiki-config.mjs";
+import { allowRule, packageManager, rootArg, runScript } from "./wiki-config.mjs";
 import { lintWiki } from "./wiki-lint.mjs";
 import { blobOf, DELETED, dreamDueLine, pendingSources, SPECIAL, walk } from "./wiki-pending.mjs";
 
@@ -162,7 +162,7 @@ export function ingestToolFlags(root, wikiRel = WIKI) {
   return [
     `--allow-tool=read(${base}/**)`,
     `--allow-tool=write(${base}/${wikiRel}/**)`,
-    `--allow-tool=shell(${runScript(packageManager(root), "wiki:lint")})`,
+    `--allow-tool=${allowRule(packageManager(root), "wiki:lint")}`,
     `--deny-tool=write(${base}/${wikiRel}/log.md)`,
     ...["commit", "push", "add", "checkout", "reset", "restore", "clean", "stash", "rm", "mv"].map(
       (c) => `--deny-tool=shell(git ${c})`,

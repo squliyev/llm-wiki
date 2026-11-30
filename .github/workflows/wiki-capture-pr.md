@@ -77,8 +77,8 @@ post-steps:
 
 tools:
   edit:
-  # The sandbox denies `node scripts/…`, so the scripts run as package scripts. `wiki:sync` without --check, --record or --dream-due would start a nested agent; the prompt forbids it.
-  bash: ["npm run wiki:lint", "npm run wiki:sync", "git status", "git diff", "git log", "git show", "git grep", "git hash-object", "git checkout", "git add", "git commit", "cat", "ls", "find", "grep", "head", "tail", "wc", "date"]
+  # The sandbox denies `node scripts/…`, so the scripts run as package scripts. Copilot CLI matches npm by subcommand, so only `npm run:*` allows them (install.sh narrows it for pnpm and yarn). `wiki:sync` without --check, --record or --dream-due would start a nested agent; the prompt forbids it.
+  bash: ["npm run:*", "git status", "git diff", "git log", "git show", "git grep", "git hash-object", "git checkout", "git add", "git commit", "cat", "ls", "find", "grep", "head", "tail", "wc", "date"]
   github:
     toolsets: [pull_requests, repos]
 

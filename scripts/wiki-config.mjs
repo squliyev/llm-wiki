@@ -105,9 +105,19 @@ export function packageManager(root) {
 }
 
 /**
- * The shell command that runs a package script, as agents and allowlists must spell it.
+ * The shell command an agent runs for a package script. Bun projects use `npm run`: Copilot CLI
+ * can only allow bun as a whole (`shell(bun)`, which includes `bun -e`), and the scripts are plain node.
  * @param {string} pm
  * @param {string} script
  */
 export const runScript = (pm, script) =>
-  pm === "pnpm" || pm === "yarn" ? `${pm} ${script}` : `${pm} run ${script}`;
+  pm === "pnpm" || pm === "yarn" ? `${pm} ${script}` : `npm run ${script}`;
+
+/**
+ * The Copilot CLI shell rule that allows `runScript(pm, script)` with any arguments. The CLI matches
+ * npm by its subcommand (`run`), so a rule naming the script never matches; npm needs `npm run:*`.
+ * @param {string} pm
+ * @param {string} script
+ */
+export const allowRule = (pm, script) =>
+  pm === "pnpm" || pm === "yarn" ? `shell(${pm} ${script})` : "shell(npm run:*)";

@@ -117,13 +117,14 @@ for f in "${written[@]+"${written[@]}"}"; do
   .github/workflows/wiki-maintain.md | .github/workflows/wiki-capture-pr.md | .github/skills/*.md | docs/wiki/*.md)
     case "$pm" in
     pnpm)
-      perl -pi -e 's/npm run (wiki:\w+) -- /pnpm $1 /g; s/npm run (wiki:\w+)/pnpm $1/g; s/^(\s*run: )npm ci --ignore-scripts$/$1corepack enable && pnpm install --frozen-lockfile --ignore-scripts/' "$p"
+      perl -pi -e 's/"npm run:\*"/"pnpm wiki:lint", "pnpm wiki:sync"/; s/npm run (wiki:\w+) -- /pnpm $1 /g; s/npm run (wiki:\w+)/pnpm $1/g; s/^(\s*run: )npm ci --ignore-scripts$/$1corepack enable && pnpm install --frozen-lockfile --ignore-scripts/' "$p"
       ;;
     yarn)
-      YARN_INSTALL="$yarn_install" perl -pi -e 's/npm run (wiki:\w+) -- /yarn $1 /g; s/npm run (wiki:\w+)/yarn $1/g; s/^(\s*run: )npm ci --ignore-scripts$/$1$ENV{YARN_INSTALL}/' "$p"
+      YARN_INSTALL="$yarn_install" perl -pi -e 's/"npm run:\*"/"yarn wiki:lint", "yarn wiki:sync"/; s/npm run (wiki:\w+) -- /yarn $1 /g; s/npm run (wiki:\w+)/yarn $1/g; s/^(\s*run: )npm ci --ignore-scripts$/$1$ENV{YARN_INSTALL}/' "$p"
       ;;
     bun)
-      perl -pi -e 's/npm run (wiki:\w+) -- /bun run $1 /g; s/npm run (wiki:\w+)/bun run $1/g; s/^(\s*run: )npm ci --ignore-scripts$/$1bun install --frozen-lockfile --ignore-scripts/' "$p"
+      # Agents keep `npm run wiki:*`: Copilot CLI can only allow bun as a whole (see runScript).
+      perl -pi -e 's/^(\s*run: )npm ci --ignore-scripts$/$1bun install --frozen-lockfile --ignore-scripts/' "$p"
       ;;
     esac
     ;;

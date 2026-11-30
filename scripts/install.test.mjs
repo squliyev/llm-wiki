@@ -48,6 +48,7 @@ test("fresh npm repo: kit installs, lints clean and has nothing pending", () => 
   assert.match(maintain, /^ {2}schedule:\n {4}- cron: "0 5 \* \* 1"$/m);
   assert.match(maintain, /# reviewers: \[\]/);
   assert.match(maintain, /base-branch: main/);
+  assert.match(maintain, /bash: \["npm run:\*", /);
   assert.match(read(dir, ".gitattributes"), /^docs\/wiki\/log\.md merge=union text eol=lf$/m);
   assert.match(read(dir, ".gitignore"), /^\.wiki-sync\/$/m);
 
@@ -109,7 +110,7 @@ test("pnpm repo with base, reviewer and no schedule", () => {
     assert.match(text, /run: corepack enable && pnpm install --frozen-lockfile --ignore-scripts/);
     assert.match(text, /"pnpm wiki:lint", "pnpm wiki:sync"/);
     assert.match(text, /`pnpm wiki:sync --check`/);
-    assert.doesNotMatch(text, /npm run wiki:|\bmain\b/);
+    assert.doesNotMatch(text, /npm run wiki:|"npm run:\*"|\bmain\b/);
   }
   assert.match(read(dir, ".github/workflows/wiki-maintain.md"), /^ {2}# schedule:$/m);
   assert.match(read(dir, ".github/workflows/wiki-check.yml"), /branches: \[develop\]/);
@@ -130,6 +131,16 @@ test("yarn classic and berry get matching install lines", () => {
   const text = read(berry, ".github/workflows/wiki-maintain.md");
   assert.match(text, /run: corepack enable && yarn install --immutable/);
   assert.match(text, /`yarn wiki:sync --record <paths>`/);
+});
+
+test("bun repo installs with bun but agents keep npm run", () => {
+  const dir = repo();
+  writeFileSync(join(dir, "bun.lock"), "");
+  assert.equal(install(dir).status, 0);
+  const text = read(dir, ".github/workflows/wiki-maintain.md");
+  assert.match(text, /run: bun install --frozen-lockfile --ignore-scripts/);
+  assert.match(text, /bash: \["npm run:\*", /);
+  assert.doesNotMatch(text, /bun run wiki:/);
 });
 
 test("rejects unsafe values and a missing target", () => {

@@ -22,7 +22,7 @@ test("ingest flags: no allow-all, writes scoped to the wiki by absolute path, ri
   assert.ok(!allowed.some((f) => f.includes("shell(git")), allowed.join(" "));
   assert.deepEqual(
     allowed.filter((f) => f.includes("shell(")),
-    ["--allow-tool=shell(npm run wiki:lint)"],
+    ["--allow-tool=shell(npm run:*)"],
   );
   for (const f of [
     "--deny-tool=shell(git commit)",

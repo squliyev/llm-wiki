@@ -1,0 +1,23 @@
+# Files install.sh copies into a project: "<source> [<destination>]", relative to each repo root.
+# An existing destination is skipped unless --force.
+LICENSE scripts/LICENSE.llm-wiki
+.github/skills/wiki-curator/SKILL.md
+.github/hooks/wiki.json
+.github/workflows/wiki-check.yml
+.github/workflows/wiki-maintain.md
+.github/workflows/wiki-capture-pr.md
+scripts/wiki-config.mjs
+scripts/wiki-lint.mjs
+scripts/context-lint.mjs
+scripts/wiki-sync.mjs
+scripts/wiki-pending.mjs
+scripts/wiki-capture-queue.mjs
+scripts/wiki-redact.mjs
+scripts/wiki-gate.sh
+scripts/wiki-hook.sh
+docs/wiki/SCHEMA.md
+docs/raw/decisions/_template.md
+docs/raw/incidents/_template.md
+template/docs/wiki/index.md docs/wiki/index.md
+template/docs/wiki/log.md docs/wiki/log.md
+template/llm-wiki.config.json llm-wiki.config.json

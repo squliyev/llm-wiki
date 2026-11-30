@@ -1,0 +1,34 @@
+name: Wiki check
+
+# Deterministic, no agent, no tokens: wiki-lint fails on a broken wiki; then source content hashes
+# are compared with docs/wiki/log.md.
+# Pending sources only warn: wiki-capture-pr ingests them after merge (wiki-maintain weekly).
+# workflow_dispatch: PRs the wiki bots open with GITHUB_TOKEN start no workflows, so their
+# checks job dispatches this on the bot branch.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wiki-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Wiki lint
+        run: node scripts/wiki-lint.mjs
+      - name: Wiki sources pending (warning only)
+        run: |
+          out=$(node scripts/wiki-sync.mjs --check)
+          echo "$out"
+          grep '^pending ' <<<"$out" | sed 's/^/::warning::ingested after merge by wiki-capture-pr: /' || true

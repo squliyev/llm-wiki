@@ -1,0 +1,11 @@
+node_modules/
+*.log
+*.tgz
+.env
+.env.*
+.DS_Store
+coverage/
+dist/
+
+# wiki:sync run output (agent JSONL, audit) and hook session data
+.wiki-sync/

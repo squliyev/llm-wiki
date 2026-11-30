@@ -1,0 +1,26 @@
+{
+  "name": "llm-wiki",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A git-native, agent-maintained project wiki for GitHub Copilot: a curator skill, lint, sync, capture and dream.",
+  "license": "MIT",
+  "author": "Samir Quliyev <samirquliyev@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/squliyev/llm-wiki.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "lint": "biome lint --error-on-warnings --no-errors-on-unmatched . && npm run wiki:lint",
+    "test": "node --test scripts/*.test.mjs",
+    "format": "biome check --write --linter-enabled=false",
+    "wiki:lint": "node scripts/wiki-lint.mjs",
+    "wiki:sync": "node scripts/wiki-sync.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.6"
+  }
+}

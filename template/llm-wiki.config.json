@@ -1,0 +1,5 @@
+{
+  "codeDirs": ["src", "test", "scripts"],
+  "contractDirs": [],
+  "featureDocs": { "dir": "docs/features", "names": ["design.md", "spec.md", "*-spec.md"] }
+}

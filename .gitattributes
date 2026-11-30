@@ -1,0 +1,3 @@
+.github/workflows/*.lock.yml linguist-generated=true
+docs/wiki/log.md merge=union text eol=lf
+examples/*/docs/wiki/log.md merge=union text eol=lf

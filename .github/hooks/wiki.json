@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionEnd": [
+      {
+        "type": "command",
+        "bash": "sh scripts/wiki-hook.sh session-end",
+        "cwd": ".",
+        "timeoutSec": 1
+      }
+    ],
+    "preCompact": [
+      {
+        "type": "command",
+        "bash": "sh scripts/wiki-hook.sh pre-compact",
+        "cwd": ".",
+        "timeoutSec": 1
+      }
+    ]
+  }
+}

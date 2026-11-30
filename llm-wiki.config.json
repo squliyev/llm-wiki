@@ -1,0 +1,10 @@
+{
+  "codeDirs": ["scripts"],
+  "contractDirs": [],
+  "featureDocs": { "dir": "docs/features", "names": ["design.md", "spec.md", "*-spec.md"] },
+  "commandParity": {
+    "ciWorkflow": ".github/workflows/ci.yml",
+    "ciJob": "ci",
+    "preCommitScript": null
+  }
+}

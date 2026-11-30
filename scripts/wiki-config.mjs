@@ -113,11 +113,3 @@ export function packageManager(root) {
 export const runScript = (pm, script) =>
   pm === "pnpm" || pm === "yarn" ? `${pm} ${script}` : `npm run ${script}`;
 
-/**
- * The Copilot CLI shell rule that allows `runScript(pm, script)` with any arguments. The CLI matches
- * npm by its subcommand (`run`), so a rule naming the script never matches; npm needs `npm run:*`.
- * @param {string} pm
- * @param {string} script
- */
-export const allowRule = (pm, script) =>
-  pm === "pnpm" || pm === "yarn" ? `shell(${pm} ${script})` : "shell(npm run:*)";

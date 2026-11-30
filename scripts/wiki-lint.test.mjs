@@ -252,7 +252,12 @@ test("same-heading appends fold into one entry that still records both sources",
 // Built at runtime so this file never holds a literal secret (push protection, the scan itself).
 const b64 = (/** @type {string} */ s) => Buffer.from(s).toString("base64url");
 const TOKENS = {
-  "github token": ["ghp_" + "Ab3".repeat(12), "x_ghp_" + "Ab3".repeat(12)],
+  "github token": [
+    "ghp_" + "Ab3".repeat(12),
+    "x_ghp_" + "Ab3".repeat(12),
+    `ghs_${b64('{"alg":"none"}')}.${b64('{"sub":"1"}')}.${"Ab3".repeat(8)}`,
+    `ghs_${b64('{"alg":"HS256","typ":"JWT"}')}.${b64('{"sub":"1"}')}.${"Ab3".repeat(8)}`,
+  ],
   pat: ["github_pat_" + "Ab3".repeat(7) + "A_" + "Ab3".repeat(19) + "Ab"],
   "npm token": ["npm_" + "Ab3".repeat(12)],
   "aws key": ["AKIA" + "AB3D".repeat(4), "ASIA" + "AB3D".repeat(4)],

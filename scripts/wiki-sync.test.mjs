@@ -20,9 +20,10 @@ test("ingest flags: no allow-all, writes scoped to the wiki by absolute path, ri
   assert.ok(!allowed.some((f) => /shell\((git:\*|node|sh|bash)?\)/.test(f)), allowed.join(" "));
   // git log/diff/show --output=<path> write files outside the wiki scope.
   assert.ok(!allowed.some((f) => f.includes("shell(git")), allowed.join(" "));
+  // `npm run:*` is the only npm form the CLI matches, and `npm run --prefix <dir>` escapes it.
   assert.deepEqual(
     allowed.filter((f) => f.includes("shell(")),
-    ["--allow-tool=shell(npm run:*)"],
+    [],
   );
   for (const f of [
     "--deny-tool=shell(git commit)",

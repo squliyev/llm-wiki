@@ -37,32 +37,16 @@ pre-agent-steps:
       node-version: 22
   - name: Install dependencies (scripts off)
     run: npm ci --ignore-scripts
-  - name: Snapshot a trusted clone before the agent
-    # The agent can write the workspace's .git (config, hooks), so the gate never runs git or node there.
-    # It checks the queued bundle against this clone instead; the agent's sandbox can't see $RUNNER_TEMP.
-    run: |
-      set -euo pipefail
-      # The agent can write ~/.config, so ignore global and system git config and force hooks off.
-      export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-      unset GIT_CONFIG_PARAMETERS GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
-      export GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null \
-        GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false GIT_CONFIG_KEY_2=core.attributesFile GIT_CONFIG_VALUE_2=/dev/null
-      T="$RUNNER_TEMP/wiki-trusted"
-      git init -q "$T"
-      git -C "$T" fetch -q --no-tags "$PWD" "+HEAD:refs/wiki/base"
-      git -C "$T" rev-parse refs/wiki/base > "$RUNNER_TEMP/wiki-base"
-      git -C "$T" checkout -q --detach refs/wiki/base
+  - name: Record the base commit before the agent
+    # The wiki_gate job checks the queued bundle against this commit on a fresh runner. The artifact is
+    # uploaded before the agent starts, so the agent can't change it.
+    run: git rev-parse HEAD > "$RUNNER_TEMP/wiki-base"
+  - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+    with:
+      name: wiki-base
+      path: ${{ runner.temp }}/wiki-base
+      retention-days: 1
 
-post-steps:
-  # The gate: code, not the model, decides whether the PR is opened.
-  # A failure here fails the agent job, and safe_outputs is skipped.
-  - name: Verify the queued pull request
-    # scripts/wiki-gate.sh from the trusted clone of main, never the agent's copy. If it is missing, bash fails the step.
-    run: |
-      set -euo pipefail
-      T="$RUNNER_TEMP/wiki-trusted"
-      base=$(cat "$RUNNER_TEMP/wiki-base")
-      WIKI_GATE_TRUSTED="$T" WIKI_GATE_BASE="$base" WIKI_GATE_OUT=/tmp/gh-aw bash "$T/scripts/wiki-gate.sh" maintain
 
 tools:
   edit:
@@ -87,7 +71,50 @@ safe-outputs:
 
 jobs:
   safe_outputs:
+    needs: [wiki_gate]
+    if: needs.agent.result == 'success' && needs.wiki_gate.result == 'success'
+  wiki_gate:
+    # The gate: code, not the model, decides whether the PR is opened. It runs on a fresh runner, because
+    # host steps after the agent copy agent-written files and could be used to plant code or git config
+    # on the agent's runner. safe_outputs runs only if this job succeeds.
+    needs: [agent]
     if: needs.agent.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wiki-base
+          path: ${{ runner.temp }}/base
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+          path: wiki-trusted
+      - name: Check out the base commit
+        run: |
+          set -euo pipefail
+          base=$(tr -d '[:space:]' < "$RUNNER_TEMP/base/wiki-base")
+          [[ "$base" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Bad base commit: $base"; exit 1; }
+          T="$GITHUB_WORKSPACE/wiki-trusted"
+          git -C "$T" merge-base --is-ancestor "$base" HEAD || { echo "::error::$base is not on main."; exit 1; }
+          git -C "$T" checkout -q --detach "$base"
+          echo "WIKI_GATE_TRUSTED=$T" >> "$GITHUB_ENV"
+          echo "WIKI_GATE_BASE=$base" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Download the queued bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent
+          path: ${{ runner.temp }}/out
+      - name: Verify the queued pull request
+        # scripts/wiki-gate.sh from the base commit, never the agent's copy. If it is missing, bash fails the step.
+        run: WIKI_GATE_OUT="$RUNNER_TEMP/out" bash "$WIKI_GATE_TRUSTED/scripts/wiki-gate.sh" maintain
   checks:
     # PRs opened with GITHUB_TOKEN start no workflows; dispatches do. Deterministic: the model can't trigger it.
     needs: [safe_outputs]

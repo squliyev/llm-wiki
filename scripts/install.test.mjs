@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, test } from "node:test";
@@ -149,4 +149,23 @@ test("rejects unsafe values and a missing target", () => {
   assert.notEqual(install(dir, "--reviewer", "a b").status, 0);
   assert.notEqual(install(join(dir, "nope")).status, 0);
   assert.notEqual(install(KIT).status, 0);
+});
+
+test("refuses to write through a symlinked file or directory, before writing anything", () => {
+  for (const [link, kind] of [
+    ["docs", "dir"],
+    [".gitignore", "file"],
+  ]) {
+    const dir = repo();
+    const outside = mkdtempSync(join(tmpdir(), "llm-wiki-outside-"));
+    dirs.push(outside);
+    if (kind === "dir") symlinkSync(outside, join(dir, link));
+    else symlinkSync(join(outside, "victim"), join(dir, link));
+    const r = install(dir);
+    assert.notEqual(r.status, 0, r.stdout);
+    assert.match(r.stderr, new RegExp(`symlink: ${link.replace(".", "\\.")}`));
+    assert.equal(existsSync(join(dir, "scripts")), false);
+    assert.equal(existsSync(join(outside, "victim")), false);
+    assert.equal(existsSync(join(outside, "wiki")), false);
+  }
 });

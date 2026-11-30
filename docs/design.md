@@ -104,7 +104,7 @@ Lint proves a citation exists, not that the claim matches it. `npm run wiki:sync
 
 Capture depends on the agent following instructions. Hooks can't run capture (Copilot CLI runs hooks synchronously, so a slow hook slows the session), but they can leave a record. On `sessionEnd` and `preCompact`, [`scripts/wiki-hook.sh`](../scripts/wiki-hook.sh) appends one JSON line to the gitignored `.wiki-sync/capture-queue.jsonl`. Capture appends its own `capture` line as a receipt. `node scripts/wiki-capture-queue.mjs` lists session ends with no receipt. The hook uses shell builtins only and always exits 0.
 
-### The two bots and the trusted-clone gate
+### The two bots and the publish gate
 
 | Bot | Trigger | Does | May change |
 |---|---|---|---|
@@ -113,7 +113,7 @@ Capture depends on the agent following instructions. Hooks can't run capture (Co
 
 Each opens at most one draft PR, labelled `wiki` and `no-capture`, which a human merges. The bot never pushes to `main`.
 
-The agent can write its workspace, including `.git` hooks and config, so the gate never runs `git` or `node` there. Before the agent starts, a step clones `main` into a directory the agent's sandbox can't see. After the agent finishes, [`scripts/wiki-gate.sh`](../scripts/wiki-gate.sh) runs from that clone. It fetches the exact bundle that will become the PR and checks:
+The agent can write its workspace, including `.git` hooks and config, and files the host copies after it, so nothing on the agent's runner decides publishing. Before the agent starts, a step records the base commit as an artifact. A separate job on a fresh runner checks that commit out and runs [`scripts/wiki-gate.sh`](../scripts/wiki-gate.sh) from it; the PR job runs only if the gate job succeeds. It fetches the exact bundle that will become the PR and checks:
 
 - one commit tip, based on the recorded base;
 - no symlinks, and only the paths allowed for that bot;

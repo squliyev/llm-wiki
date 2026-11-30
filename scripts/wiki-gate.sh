@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The publish gate of wiki-capture-pr and wiki-maintain: code, not the model, decides whether the
-# queued pull request is opened. Run from the trusted clone made before the agent:
+# queued pull request is opened. The wiki_gate job runs it on a fresh runner, from a checkout of the base:
 #   WIKI_GATE_TRUSTED=<clone> WIKI_GATE_BASE=<sha> bash "<clone>/scripts/wiki-gate.sh" <capture|maintain>
 # WIKI_GATE_OUT (default /tmp/gh-aw) holds the aw-*.bundle and aw-*.patch safe_outputs will apply.
 # Exit 0 means publish (or nothing queued); anything else blocks the PR.
@@ -22,7 +22,7 @@ case "$mode" in
   *) usage ;;
 esac
 
-T=${WIKI_GATE_TRUSTED:?WIKI_GATE_TRUSTED must name the trusted clone}
+T=${WIKI_GATE_TRUSTED:?WIKI_GATE_TRUSTED must name the trusted checkout}
 base=${WIKI_GATE_BASE:?WIKI_GATE_BASE must name the base commit}
 out_dir=${WIKI_GATE_OUT:-/tmp/gh-aw}
 

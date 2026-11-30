@@ -1,6 +1,8 @@
 // Secret and email patterns shared by wiki:lint and the walk warnings, so no diagnostic echoes a credential.
 /** @type {Array<[string, RegExp]>} */
 const SECRET_PATTERNS = [
+  // JWT-shaped tokens behind a GitHub prefix: the prefix hides the header from the JWT check below.
+  ["github token", /(?<![A-Za-z0-9])gh[pousr]_[\w-]{8,}(?:\.[\w-]+){2,4}/g],
   ["github token", /(?<![A-Za-z0-9])gh[pousr]_[A-Za-z0-9]{36,255}(?![A-Za-z0-9])/g],
   ["github token", /(?<![A-Za-z0-9])github_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59}(?![A-Za-z0-9])/g],
   ["npm token", /(?<![A-Za-z0-9])npm_[A-Za-z0-9]{36}(?![A-Za-z0-9])/g],

@@ -83,7 +83,7 @@ Two agentic workflows keep the wiki current without anyone remembering. Setup an
 | `wiki-capture-pr` | a PR merged into `main` | One draft PR, `[wiki] capture: pr-<n>`: pending sources ingested, plus what the merged PR taught. Skipped for PRs labelled `no-capture`, bot PRs, `wiki-bot/*` branches, forks, and PRs that only touch `docs/wiki/**`. |
 | `wiki-maintain` | weekly (if scheduled), or dispatch | One draft PR, `[wiki] maintain: <date>`: remaining sources ingested, a second-model audit, then a dream. |
 
-Both run on `main` and write only through their draft PR, labelled `wiki` and `no-capture`. A gate script, run from a clone made before the agent started, checks the queued commit and blocks the PR if it touches disallowed paths, adds lint errors or leaves sources newly pending. You review the diff and merge. Merge bot drafts oldest first.
+Both run on `main` and write only through their draft PR, labelled `wiki` and `no-capture`. A gate script, run in its own job from the base commit recorded before the agent started, checks the queued commit and blocks the PR if it touches disallowed paths, adds lint errors or leaves sources newly pending. You review the diff and merge. Merge bot drafts oldest first.
 
 ## Hooks and the capture queue
 
@@ -153,5 +153,5 @@ Directories are repo-relative and may not contain `..`. Invalid JSON is an error
 | `capture-queue: <n> session(s) ended without capture` | For each session that changed the repo, run `/wiki-curator capture` in a new session on that branch, or ignore it if nothing was worth keeping. |
 | `store-memories: unavailable — …` with a `wiki/store-memories-*` branch | Merge that receipt branch (or reconcile it by hand), then delete it locally. |
 | `log.md` conflict on GitHub between two PRs | Merge locally (`merge=union` keeps both sides), run `npm run wiki:sync -- --check --strict`, push, then merge. |
-| No PR after a bot run | Read the agent job's `Verify the queued pull request` step: the gate prints why it refused. |
+| No PR after a bot run | Read the `wiki_gate` job's `Verify the queued pull request` step: the gate prints why it refused. |
 | A sync archived an open question nobody decided | Restore those lines with `git restore -p docs/wiki/open-questions.md docs/wiki/open-questions-archive.md`. An answer needs a named decider. |

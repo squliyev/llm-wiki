@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  allowRule,
   DEFAULTS,
   isFeatureDoc,
   loadConfig,
@@ -70,10 +69,3 @@ test("the package manager comes from the lockfile and decides the script command
   assert.equal(runScript("bun", "wiki:lint"), "npm run wiki:lint");
 });
 
-// Copilot CLI rule forms verified against the CLI: `shell(npm run wiki:lint)` and `shell(bun run:*)` are denied.
-test("the allow rule matches the script command with any arguments", () => {
-  assert.equal(allowRule("npm", "wiki:lint"), "shell(npm run:*)");
-  assert.equal(allowRule("bun", "wiki:lint"), "shell(npm run:*)");
-  assert.equal(allowRule("pnpm", "wiki:sync"), "shell(pnpm wiki:sync)");
-  assert.equal(allowRule("yarn", "wiki:lint"), "shell(yarn wiki:lint)");
-});

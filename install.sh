@@ -77,6 +77,23 @@ else
   pm=npm
 fi
 
+# A symlinked destination or parent directory would make cp or >> write outside the target.
+# Check every path before writing anything, so a refusal leaves the target untouched.
+no_symlink() {
+  local rel=$1 path=$target part
+  local IFS=/
+  for part in $rel; do
+    path="$path/$part"
+    [ ! -L "$path" ] || die "refusing to write through a symlink: ${path#"$target"/}"
+  done
+}
+while read -r src dest || [ -n "$src" ]; do
+  case "$src" in "" | \#*) continue ;; esac
+  no_symlink "${dest:-$src}"
+done <"$kit/kit.txt"
+no_symlink .gitattributes
+no_symlink .gitignore
+
 written=()
 skipped=()
 while read -r src dest || [ -n "$src" ]; do

@@ -69,7 +69,7 @@ notes                           log.md (ledger: path@blob)
 
 ### Lint
 
-`wiki-lint` is deterministic and read-only. Errors block a commit: broken frontmatter, a page missing from the index, a bad log heading, a broken link, an uncited claim, a missing cited source, a duplicate claim key, a secret pattern, and a feature design or spec that the index doesn't link. Warnings never block: a pending source, a cited symbol that no longer exists, a past `review_after`, an ended `effective` range, an open question older than 90 days, an email address, and a wiki that has outgrown index-first navigation. It also checks `AGENTS.md` and `.github/instructions/` for stale pointers, because agents follow those without question.
+`wiki-lint` is deterministic and read-only. Errors fail the run, so they block a commit wherever the project runs it (its lint script in CI, a pre-commit hook; the installer adds neither): broken frontmatter, a page missing from the index, a bad log heading, a broken link, an uncited claim, a missing cited source, a duplicate claim key, a secret pattern, and a feature design or spec that the index doesn't link. Warnings never block: a pending source, a cited symbol that no longer exists, a past `review_after`, an ended `effective` range, an open question older than 90 days, an email address, and a wiki that has outgrown index-first navigation. It also checks `AGENTS.md` and `.github/instructions/` for stale pointers, because agents follow those without question.
 
 ### Sync and ingest
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, test } from "node:test";
@@ -49,6 +49,15 @@ test("fresh npm repo: kit installs, lints clean and has nothing pending", () => 
   assert.match(maintain, /# reviewers: \[\]/);
   assert.match(maintain, /base-branch: main/);
   assert.match(maintain, /bash: \["npm run:\*", /);
+  // No lockfile: the bots skip the install rather than fail on `npm ci`.
+  assert.match(
+    maintain,
+    /run: if \[ -f package-lock\.json \]; then npm ci --ignore-scripts; else echo "No package-lock\.json; skipping the install\."; fi/,
+  );
+  assert.equal(
+    read(dir, ".llm-wiki-version"),
+    `version=${JSON.parse(read(KIT, "package.json")).version}\nbase=main\nreviewer=\nschedule=1\n`,
+  );
   assert.match(read(dir, ".gitattributes"), /^docs\/wiki\/log\.md merge=union text eol=lf$/m);
   assert.match(read(dir, ".gitignore"), /^\.wiki-sync\/$/m);
 
@@ -107,7 +116,10 @@ test("pnpm repo with base, reviewer and no schedule", () => {
     const text = read(dir, `.github/workflows/${wf}`);
     assert.match(text, /reviewers: \[octocat\]/);
     assert.match(text, /base-branch: develop/);
-    assert.match(text, /run: corepack enable && pnpm install --frozen-lockfile --ignore-scripts/);
+    assert.match(
+      text,
+      /run: if \[ -f pnpm-lock\.yaml \]; then corepack enable && pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile; else/,
+    );
     assert.match(text, /"pnpm wiki:lint", "pnpm wiki:sync"/);
     assert.match(text, /`pnpm wiki:sync --check`/);
     assert.doesNotMatch(text, /npm run wiki:|"npm run:\*"|\bmain\b/);
@@ -123,13 +135,13 @@ test("yarn classic and berry get matching install lines", () => {
   assert.equal(install(classic).status, 0);
   assert.match(
     read(classic, ".github/workflows/wiki-maintain.md"),
-    /run: yarn install --frozen-lockfile --ignore-scripts/,
+    /run: if \[ -f yarn\.lock \]; then yarn install --frozen-lockfile --ignore-scripts; else/,
   );
   const berry = repo();
   writeFileSync(join(berry, "yarn.lock"), "__metadata:\n  version: 8\n");
   assert.equal(install(berry).status, 0);
   const text = read(berry, ".github/workflows/wiki-maintain.md");
-  assert.match(text, /run: corepack enable && yarn install --immutable/);
+  assert.match(text, /run: if \[ -f yarn\.lock \]; then corepack enable && yarn install --immutable; else/);
   assert.match(text, /`yarn wiki:sync --record <paths>`/);
 });
 
@@ -138,7 +150,7 @@ test("bun repo installs with bun but agents keep npm run", () => {
   writeFileSync(join(dir, "bun.lock"), "");
   assert.equal(install(dir).status, 0);
   const text = read(dir, ".github/workflows/wiki-maintain.md");
-  assert.match(text, /run: bun install --frozen-lockfile --ignore-scripts/);
+  assert.match(text, /run: if \[ -f bun\.lock \]; then bun install --frozen-lockfile --ignore-scripts; else/);
   assert.match(text, /bash: \["npm run:\*", /);
   assert.doesNotMatch(text, /bun run wiki:/);
 });
@@ -146,6 +158,8 @@ test("bun repo installs with bun but agents keep npm run", () => {
 test("rejects unsafe values and a missing target", () => {
   const dir = repo();
   assert.notEqual(install(dir, "--base", "main;rm").status, 0);
+  for (const bad of ["a..b", "-x", "a.lock", "a//b", "a/"])
+    assert.notEqual(install(dir, "--base", bad).status, 0, bad);
   assert.notEqual(install(dir, "--reviewer", "a b").status, 0);
   assert.notEqual(install(join(dir, "nope")).status, 0);
   assert.notEqual(install(KIT).status, 0);
@@ -168,4 +182,51 @@ test("refuses to write through a symlinked file or directory, before writing any
     assert.equal(existsSync(join(outside, "victim")), false);
     assert.equal(existsSync(join(outside, "wiki")), false);
   }
+});
+
+test("refuses a subdirectory of a repository", () => {
+  const dir = repo();
+  mkdirSync(join(dir, "packages/app"), { recursive: true });
+  const r = install(join(dir, "packages/app"));
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /install at the repository root/);
+  assert.equal(existsSync(join(dir, "packages/app/scripts")), false);
+});
+
+test("--force and --upgrade replace code, never the scaffold, and --upgrade keeps the options", () => {
+  const dir = repo();
+  assert.equal(install(dir, "--base", "develop", "--reviewer", "octocat", "--no-schedule").status, 0);
+  writeFileSync(join(dir, "docs/wiki/index.md"), "# my index\n");
+  writeFileSync(join(dir, "llm-wiki.config.json"), "{}\n");
+  writeFileSync(join(dir, "scripts/wiki-lint.mjs"), "// local edit\n");
+
+  const forced = install(dir, "--force");
+  assert.equal(forced.status, 0, forced.stderr);
+  assert.match(forced.stdout, /updated scripts\/wiki-lint\.mjs/);
+  assert.match(forced.stdout, /skipped docs\/wiki\/index\.md/);
+  assert.equal(read(dir, "docs/wiki/index.md"), "# my index\n");
+  assert.equal(read(dir, "llm-wiki.config.json"), "{}\n");
+
+  writeFileSync(join(dir, "scripts/wiki-lint.mjs"), "// local edit\n");
+  const up = install(dir, "--upgrade");
+  assert.equal(up.status, 0, up.stderr);
+  assert.match(up.stdout, /updated scripts\/wiki-lint\.mjs/);
+  assert.match(up.stdout, /unchanged scripts\/wiki-sync\.mjs/);
+  assert.match(up.stdout, /Upgraded to llm-wiki/);
+  assert.equal(read(dir, "docs/wiki/index.md"), "# my index\n");
+  const wf = read(dir, ".github/workflows/wiki-maintain.md");
+  assert.match(wf, /base-branch: develop/);
+  assert.match(wf, /reviewers: \[octocat\]/);
+  assert.match(wf, /^ {2}# schedule:$/m);
+  assert.match(read(dir, ".llm-wiki-version"), /^base=develop\nreviewer=octocat\nschedule=0$/m);
+
+  // An option given on the command line overrides the recorded one.
+  assert.equal(install(dir, "--upgrade", "--reviewer", "").status, 0);
+  assert.match(read(dir, ".github/workflows/wiki-maintain.md"), /# reviewers: \[\]/);
+});
+
+test("--upgrade refuses a project without the kit", () => {
+  const r = install(repo(), "--upgrade");
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /no kit installed/);
 });

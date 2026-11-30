@@ -1,6 +1,6 @@
 {
   "name": "llm-wiki",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "A git-native, agent-maintained project wiki for GitHub Copilot: a curator skill, lint, sync, capture and dream.",
   "license": "MIT",

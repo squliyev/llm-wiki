@@ -4,9 +4,12 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-usage: install.sh <target-dir> [--force] [--base <branch>] [--reviewer <user>] [--no-schedule]
+usage: install.sh <target-dir> [--upgrade | --force] [--base <branch>] [--reviewer <user>] [--no-schedule]
 
-  --force          overwrite kit files that already exist (default: skip them)
+  --upgrade        update an installed kit: overwrite the code files (scripts, skill, workflows,
+                   schema, templates) and reuse the options recorded in .llm-wiki-version
+  --force          overwrite code files that already exist (default: skip them)
+                   Neither flag ever touches docs/wiki/index.md, log.md or llm-wiki.config.json.
   --base <branch>  branch the wiki bots follow and open PRs into (default: main)
   --reviewer <u>   GitHub user the bot PRs request a review from (default: none)
   --no-schedule    keep wiki-maintain dispatch-only (default: weekly, Monday 05:00 UTC)
@@ -21,12 +24,15 @@ die() {
 kit=$(cd "$(dirname "$0")" && pwd)
 target=""
 force=0
-base=main
+upgrade=0
+base=""
 reviewer=""
-schedule=1
+reviewer_set=0
+schedule=""
 while [ $# -gt 0 ]; do
   case "$1" in
   --force) force=1 ;;
+  --upgrade) upgrade=1 force=1 ;;
   --base)
     [ $# -ge 2 ] || die "--base needs a branch"
     base=$2
@@ -35,9 +41,11 @@ while [ $# -gt 0 ]; do
   --reviewer)
     [ $# -ge 2 ] || die "--reviewer needs a user"
     reviewer=$2
+    reviewer_set=1
     shift
     ;;
   --no-schedule) schedule=0 ;;
+  --schedule) schedule=1 ;;
   -h | --help)
     usage
     exit 0
@@ -57,10 +65,35 @@ done
 [ -d "$target" ] || die "$target is not a directory"
 target=$(cd "$target" && pwd)
 [ "$target" != "$kit" ] || die "target is the kit itself"
+if top=$(git -C "$target" rev-parse --show-toplevel 2>/dev/null); then
+  # The scripts, hooks and workflows all assume the wiki sits at the repository root.
+  [ "$(cd "$top" && pwd -P)" = "$(cd "$target" && pwd -P)" ] ||
+    die "$target is inside the repository $top; install at the repository root (subdirectory and monorepo installs are not supported)"
+else
+  echo "warning: $target is not a git repository; the wiki scripts need one" >&2
+fi
+
+stamp="$target/.llm-wiki-version"
+version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$kit/package.json")
+[ "$upgrade" -eq 0 ] || [ -f "$target/docs/wiki/SCHEMA.md" ] || die "no kit installed in $target; run without --upgrade"
+# Any re-run (plain, --force or --upgrade) keeps the recorded options; the command line wins.
+if [ -f "$stamp" ] && [ ! -L "$stamp" ]; then
+  while IFS='=' read -r key value; do
+    case "$key" in
+    base) [ -n "$base" ] || base=$value ;;
+    reviewer) [ "$reviewer_set" -eq 1 ] || reviewer=$value ;;
+    schedule) [ -n "$schedule" ] || schedule=$value ;;
+    esac
+  done <"$stamp"
+elif [ "$upgrade" -eq 1 ]; then
+  echo "warning: no .llm-wiki-version (installed before 0.2.0); using the options given, defaults for the rest" >&2
+fi
+base=${base:-main}
+schedule=${schedule:-1}
+[[ "$schedule" =~ ^[01]$ ]] || die "invalid schedule in .llm-wiki-version: $schedule"
 # Values end up in YAML and in perl replacements, so allow only plain names.
-[[ "$base" =~ ^[A-Za-z0-9._/-]+$ ]] || die "invalid --base: $base"
+[[ "$base" =~ ^[A-Za-z0-9._/-]+$ ]] && git check-ref-format --branch "$base" >/dev/null 2>&1 || die "invalid --base: $base"
 [ -z "$reviewer" ] || [[ "$reviewer" =~ ^[A-Za-z0-9-]+$ ]] || die "invalid --reviewer: $reviewer"
-git -C "$target" rev-parse --git-dir >/dev/null 2>&1 || echo "warning: $target is not a git repository; the wiki scripts need one" >&2
 
 if [ -f "$target/pnpm-lock.yaml" ]; then
   pm=pnpm
@@ -76,6 +109,30 @@ elif [ -f "$target/bun.lock" ] || [ -f "$target/bun.lockb" ]; then
 else
   pm=npm
 fi
+case "$pm" in
+pnpm) lock=pnpm-lock.yaml pm_install="corepack enable && pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile" ;;
+yarn) lock=yarn.lock pm_install=$yarn_install ;;
+bun) if [ -f "$target/bun.lock" ]; then lock=bun.lock; else lock=bun.lockb; fi
+  pm_install="bun install --frozen-lockfile --ignore-scripts" ;;
+*) lock=package-lock.json pm_install="npm ci --ignore-scripts" ;;
+esac
+
+# kit.txt: [code] files are the kit and --upgrade/--force replace them; [scaffold] files are the
+# project's own from the first run on, so they are only ever created.
+srcs=()
+dests=()
+kinds=()
+section=""
+while read -r src dest || [ -n "$src" ]; do
+  case "$src" in
+  "" | \#*) continue ;;
+  "[code]" | "[scaffold]") section=$src && continue ;;
+  esac
+  [ -n "$section" ] || die "kit.txt: $src is outside a [code] or [scaffold] section"
+  srcs+=("$src")
+  dests+=("${dest:-$src}")
+  kinds+=("$section")
+done <"$kit/kit.txt"
 
 # A symlinked destination or parent directory would make cp or >> write outside the target.
 # Check every path before writing anything, so a refusal leaves the target untouched.
@@ -87,27 +144,32 @@ no_symlink() {
     [ ! -L "$path" ] || die "refusing to write through a symlink: ${path#"$target"/}"
   done
 }
-while read -r src dest || [ -n "$src" ]; do
-  case "$src" in "" | \#*) continue ;; esac
-  no_symlink "${dest:-$src}"
-done <"$kit/kit.txt"
+for i in "${!srcs[@]}"; do
+  [ -f "$kit/${srcs[$i]}" ] || die "kit file missing: ${srcs[$i]}"
+  no_symlink "${dests[$i]}"
+done
 no_symlink .gitattributes
 no_symlink .gitignore
+no_symlink .llm-wiki-version
 
+backup=$(mktemp -d)
+trap 'rm -rf "$backup"' EXIT
 written=()
 skipped=()
-while read -r src dest || [ -n "$src" ]; do
-  case "$src" in "" | \#*) continue ;; esac
-  dest=${dest:-$src}
-  [ -f "$kit/$src" ] || die "kit file missing: $src"
-  if [ -e "$target/$dest" ] && [ "$force" -eq 0 ]; then
-    skipped+=("$dest")
-    continue
+for i in "${!srcs[@]}"; do
+  src=${srcs[$i]} dest=${dests[$i]}
+  if [ -e "$target/$dest" ]; then
+    if [ "$force" -eq 0 ] || [ "${kinds[$i]}" = "[scaffold]" ]; then
+      skipped+=("$dest")
+      continue
+    fi
+    mkdir -p "$(dirname "$backup/$dest")"
+    cp "$target/$dest" "$backup/$dest"
   fi
   mkdir -p "$(dirname "$target/$dest")"
   cp "$kit/$src" "$target/$dest"
   written+=("$dest")
-done <"$kit/kit.txt"
+done
 
 # Adapt only files written in this run; a skipped file is the project's own.
 for f in "${written[@]+"${written[@]}"}"; do
@@ -134,16 +196,18 @@ for f in "${written[@]+"${written[@]}"}"; do
   .github/workflows/wiki-maintain.md | .github/workflows/wiki-capture-pr.md | .github/skills/*.md | docs/wiki/*.md)
     case "$pm" in
     pnpm)
-      perl -pi -e 's/"npm run:\*"/"pnpm wiki:lint", "pnpm wiki:sync"/; s/npm run (wiki:\w+) -- /pnpm $1 /g; s/npm run (wiki:\w+)/pnpm $1/g; s/^(\s*run: )npm ci --ignore-scripts$/$1corepack enable && pnpm install --frozen-lockfile --ignore-scripts/' "$p"
+      perl -pi -e 's/"npm run:\*"/"pnpm wiki:lint", "pnpm wiki:sync"/; s/npm run (wiki:\w+) -- /pnpm $1 /g; s/npm run (wiki:\w+)/pnpm $1/g' "$p"
       ;;
     yarn)
-      YARN_INSTALL="$yarn_install" perl -pi -e 's/"npm run:\*"/"yarn wiki:lint", "yarn wiki:sync"/; s/npm run (wiki:\w+) -- /yarn $1 /g; s/npm run (wiki:\w+)/yarn $1/g; s/^(\s*run: )npm ci --ignore-scripts$/$1$ENV{YARN_INSTALL}/' "$p"
+      perl -pi -e 's/"npm run:\*"/"yarn wiki:lint", "yarn wiki:sync"/; s/npm run (wiki:\w+) -- /yarn $1 /g; s/npm run (wiki:\w+)/yarn $1/g' "$p"
       ;;
-    bun)
-      # Agents keep `npm run wiki:*`: Copilot CLI can only allow bun as a whole (see runScript).
-      perl -pi -e 's/^(\s*run: )npm ci --ignore-scripts$/$1bun install --frozen-lockfile --ignore-scripts/' "$p"
-      ;;
+    # bun: agents keep `npm run wiki:*`; Copilot CLI can only allow bun as a whole (see runScript).
     esac
+    ;;
+  esac
+  case "$f" in
+  .github/workflows/wiki-maintain.md | .github/workflows/wiki-capture-pr.md)
+    LOCK="$lock" INSTALL="$pm_install" perl -pi -e 's/^(\s*run: if \[ -f )package-lock\.json( \]; then )npm ci --ignore-scripts(; else echo "No )package-lock\.json/$1$ENV{LOCK}$2$ENV{INSTALL}$3$ENV{LOCK}/' "$p"
     ;;
   esac
 done
@@ -158,8 +222,20 @@ append_once() {
 }
 
 echo "llm-wiki → $target (package manager: $pm)"
-for f in "${written[@]+"${written[@]}"}"; do echo "  wrote $f"; done
-for f in "${skipped[@]+"${skipped[@]}"}"; do echo "  skipped $f (exists; --force overwrites)"; done
+for f in "${written[@]+"${written[@]}"}"; do
+  if [ ! -e "$backup/$f" ]; then
+    echo "  wrote $f"
+  elif cmp -s "$backup/$f" "$target/$f"; then
+    echo "  unchanged $f"
+  else
+    echo "  updated $f"
+  fi
+done
+for f in "${skipped[@]+"${skipped[@]}"}"; do
+  echo "  skipped $f (exists)"
+done
+printf 'version=%s\nbase=%s\nreviewer=%s\nschedule=%s\n' "$version" "$base" "$reviewer" "$schedule" >"$stamp"
+echo "  recorded .llm-wiki-version ($version)"
 append_once "$target/.gitattributes" "docs/wiki/log.md merge=union text eol=lf"
 append_once "$target/.gitignore" ".wiki-sync/"
 
@@ -168,13 +244,26 @@ npm) run="npm run" ;;
 bun) run="bun run" ;;
 *) run=$pm ;;
 esac
+if [ "$upgrade" -eq 1 ]; then
+  cat <<EOF
+
+Upgraded to llm-wiki $version. Next:
+1. Review \`git diff\`: local edits to the files listed as updated were replaced.
+2. Recompile the bot workflows and commit the .md and .lock.yml files:
+     gh aw compile wiki-maintain wiki-capture-pr
+3. Read the CHANGELOG in the llm-wiki repo for steps this version needs.
+EOF
+  exit 0
+fi
 cat <<EOF
 
 Next steps:
 1. Add to package.json "scripts":
      "wiki:lint": "node scripts/wiki-lint.mjs",
      "wiki:sync": "node scripts/wiki-sync.mjs"
-   and run \`$run wiki:lint\` from your lint script, so CI and pre-commit enforce it.
+   and run \`$run wiki:lint\` from your lint script, so CI enforces it. Nothing installs a
+   git hook; to block commits locally too, add \`node scripts/wiki-lint.mjs\` to your
+   pre-commit hook (husky, lefthook or .git/hooks/pre-commit).
 2. Add this section to AGENTS.md (or your agent instructions file):
 
 EOF

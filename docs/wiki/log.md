@@ -11,3 +11,7 @@ Sources: .github/workflows/README.md@7cc6fd4, install.sh@e072c0b
 ## [2026-11-30] ingest | README.md, design.md, guide.md, history.md, install.sh
 Recorded after a manual /wiki-curator ingest.
 Sources: .github/workflows/README.md@e8960f4, docs/design.md@ac0aa7e, docs/guide.md@5a20c04, docs/history.md@0dec23a, install.sh@2e39a91
+
+## [2026-11-30] ingest | design.md, guide.md, install.sh
+Recorded after a manual /wiki-curator ingest.
+Sources: docs/design.md@4b4085b, docs/guide.md@8088641, install.sh@7932dc4

@@ -4,7 +4,7 @@ How to install and use `llm-wiki` in a project. The rules the agent follows are 
 
 ## Install
 
-Follow the [README](../README.md): from a clone of this repository, run `./install.sh` against your project. It copies the skill, scripts, hook config, workflows, the schema and the note templates; existing files are skipped unless you pass `--force`. The README lists every option (for example `--no-schedule` keeps the weekly bot manual-only).
+Follow the [README](../README.md): from a clone of this repository, run `./install.sh` against your project. It copies the skill, scripts, hook config, workflows, the schema and the note templates; existing files are skipped unless you pass `--force`, and `index.md`, `log.md` and `llm-wiki.config.json` are never overwritten. Install at the repository root: subdirectory and monorepo installs are refused. The README lists every option (for example `--no-schedule` keeps the weekly bot manual-only).
 
 Then check that your project has:
 
@@ -17,6 +17,11 @@ Then check that your project has:
 
 Requirements: Node 22 or later, git, and GitHub Copilot CLI (`copilot` on `PATH`) for `wiki:sync` and `--audit`. The bots need GitHub Actions and the [gh-aw](../.github/workflows/README.md) setup.
 
+
+## Upgrade and uninstall
+
+- **Upgrade:** `./llm-wiki/install.sh <project> --upgrade` replaces the `[code]` files of [`kit.txt`](../kit.txt) and reuses the base branch, reviewer and schedule recorded in `.llm-wiki-version` (an option on the command line wins). It prints `updated` for every file whose local edits it replaced, so review `git diff`, then recompile with `gh aw compile wiki-maintain wiki-capture-pr` and read the CHANGELOG for that version.
+- **Uninstall:** delete the `[code]` destinations listed in `kit.txt`, `.llm-wiki-version`, the two `wiki:*` package scripts, the `## Project wiki` section in `AGENTS.md`, and the `docs/wiki/log.md` line in `.gitattributes`. Keep or delete `docs/wiki/` and `docs/raw/` as you like: they are your content.
 ## Daily use
 
 1. **Before planning,** the agent reads `docs/wiki/index.md` and the linked documents and pages it needs, and lists `Sources used:` in its plan. `AGENTS.md` tells it to; you only check the list.

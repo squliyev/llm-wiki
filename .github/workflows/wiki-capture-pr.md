@@ -47,7 +47,8 @@ pre-agent-steps:
     with:
       node-version: 22
   - name: Install dependencies (scripts off)
-    run: npm ci --ignore-scripts
+    # The wiki scripts need no dependencies; install only what a lockfile pins.
+    run: if [ -f package-lock.json ]; then npm ci --ignore-scripts; else echo "No package-lock.json; skipping the install."; fi
   - name: Record the base commit before the agent
     # The wiki_gate job checks the queued bundle against this commit on a fresh runner. The artifact is
     # uploaded before the agent starts, so the agent can't change it.

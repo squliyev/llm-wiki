@@ -1,5 +1,7 @@
 # Files install.sh copies into a project: "<source> [<destination>]", relative to each repo root.
-# An existing destination is skipped unless --force.
+# [code]: the kit itself. An existing file is skipped unless --force or --upgrade, which replace it.
+# [scaffold]: created on the first run, then the project's own; never overwritten.
+[code]
 LICENSE scripts/LICENSE.llm-wiki
 .github/skills/wiki-curator/SKILL.md
 .github/hooks/wiki.json
@@ -18,6 +20,7 @@ scripts/wiki-hook.sh
 docs/wiki/SCHEMA.md
 docs/raw/decisions/_template.md
 docs/raw/incidents/_template.md
+[scaffold]
 template/docs/wiki/index.md docs/wiki/index.md
 template/docs/wiki/log.md docs/wiki/log.md
 template/llm-wiki.config.json llm-wiki.config.json

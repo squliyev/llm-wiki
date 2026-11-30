@@ -19,14 +19,17 @@ git clone https://github.com/squliyev/llm-wiki
 ./llm-wiki/install.sh path/to/your-project
 ```
 
-The installer copies the files listed in [`kit.txt`](kit.txt), skips files that already exist, adapts commands to your package manager (npm, pnpm, yarn or bun, from the lockfile), adds `scripts/LICENSE.llm-wiki` (the MIT notice for the copied files) and prints the remaining steps: two `package.json` scripts, a section for your `AGENTS.md`, and `gh aw compile` for the bots.
+Install at the repository root (subdirectory and monorepo installs are refused). The installer copies the files listed in [`kit.txt`](kit.txt), skips files that already exist, records the version and options in `.llm-wiki-version`, adapts commands to your package manager (npm, pnpm, yarn or bun, from the lockfile), adds `scripts/LICENSE.llm-wiki` (the MIT notice for the copied files) and prints the remaining steps: two `package.json` scripts, a section for your `AGENTS.md`, and `gh aw compile` for the bots.
 
 | Option | Effect |
 |---|---|
-| `--force` | Overwrite kit files that already exist. |
+| `--upgrade` | Replace the kit code with this version, keeping the recorded options. Never touches `index.md`, `log.md` or `llm-wiki.config.json`. |
+| `--force` | Overwrite kit code that already exists (same scaffold rule as `--upgrade`). |
 | `--base <branch>` | Branch the bots follow and open PRs into (default `main`). |
 | `--reviewer <user>` | GitHub user the bot PRs request a review from (default: none). |
 | `--no-schedule` | Keep `wiki-maintain` manual-only instead of weekly. |
+
+To upgrade, pull this repository and run `./llm-wiki/install.sh path/to/your-project --upgrade`, review the diff, then `gh aw compile wiki-maintain wiki-capture-pr`. The [guide](docs/guide.md#upgrade-and-uninstall) covers uninstalling.
 
 Then list your source documents in `docs/wiki/index.md`, set `codeDirs` in `llm-wiki.config.json`, commit, and run `npm run wiki:sync` once.
 

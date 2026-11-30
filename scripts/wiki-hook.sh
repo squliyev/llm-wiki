@@ -23,7 +23,7 @@ fi
 [ -n "$sid" ] || sid=$COPILOT_AGENT_SESSION_ID
 case $sid in *[!A-Za-z0-9._-]*) sid= ;; esac
 
-b= sha=
+b='' sha=''
 if [ -d .git ] && IFS= read -r ref <.git/HEAD; then
   case $ref in
     "ref: refs/heads/"*) b=${ref#ref: refs/heads/} && IFS= read -r sha <".git/refs/heads/$b" ;;

@@ -27,3 +27,7 @@ Sources: install.sh@d01b1ee
 ## [2026-11-30] ingest | guide.md, comparison.md
 Recorded after a manual /wiki-curator ingest.
 Sources: docs/guide.md@704f0e2, docs/comparison.md@b08022c
+
+## [2026-11-30] ingest | README.md, guide.md, install.sh
+Recorded after a manual /wiki-curator ingest.
+Sources: .github/workflows/README.md@efa1148, docs/guide.md@9d458ae, install.sh@bb5e331

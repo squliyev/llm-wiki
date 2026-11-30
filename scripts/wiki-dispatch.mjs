@@ -20,8 +20,8 @@ export function hasDispatch(text) {
     .map((l) => l.replace(/(^|\s)#.*$/, "").trimEnd());
   const start = lines.findIndex((l) => /^(on|"on"|'on')\s*:/.test(l));
   if (start < 0) return false;
-  const inline = lines[start].replace(/^[^:]*:/, "");
-  if (inline.trim()) return /(^|[\s[,])workflow_dispatch($|[\s\],:])/.test(inline);
+  const inline = lines[start].replace(/^[^:]*:/, "").trim();
+  if (inline) return flowEvents(inline).includes("workflow_dispatch");
   const block = [];
   for (const l of lines.slice(start + 1)) {
     if (!l.trim()) continue;
@@ -36,6 +36,45 @@ export function hasDispatch(text) {
       indent(l) === child &&
       /^(-\s*)?["']?workflow_dispatch["']?\s*(:|$)/.test(l.trimStart()),
   );
+}
+
+/** @param {string} s */
+const unquote = (s) => s.trim().replace(/^(["'])(.*)\1$/, "$2");
+
+/**
+ * Event names of an inline `on:` value: a scalar, a `[…]` sequence or a `{…}` map (its keys only,
+ * so `{push: {branches: [workflow_dispatch]}}` doesn't count).
+ * @param {string} value
+ */
+function flowEvents(value) {
+  const open = value[0];
+  if (open !== "[" && open !== "{") return [unquote(value)];
+  /** @type {string[]} */
+  const items = [];
+  let depth = 0;
+  let quote = "";
+  let cur = "";
+  for (const ch of value.slice(1)) {
+    if (quote) {
+      if (ch === quote) quote = "";
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "[" || ch === "{") depth++;
+    else if (ch === "]" || ch === "}") {
+      if (depth === 0) break;
+      depth--;
+    } else if (ch === "," && depth === 0) {
+      items.push(cur);
+      cur = "";
+      continue;
+    }
+    cur += ch;
+  }
+  items.push(cur);
+  const key = (/** @type {string} */ item) => {
+    const m = item.match(/^\s*("[^"]*"|'[^']*'|[^:]*)/);
+    return unquote(m ? m[1] : item);
+  };
+  return items.map((i) => (open === "{" ? key(i) : unquote(i))).filter(Boolean);
 }
 
 /** @param {string} root */

@@ -21,7 +21,7 @@ Requirements: Node 22 or later, git, and GitHub Copilot CLI (`copilot` on `PATH`
 ## Upgrade and uninstall
 
 - **Upgrade:** `./llm-wiki/install.sh <project> --upgrade` replaces the `[code]` files of [`kit.txt`](../kit.txt) and reuses the base branch, reviewer and schedule recorded in `.llm-wiki-version` (an option on the command line wins). It prints `updated` for every file whose local edits it replaced, so review `git diff`, then recompile with `gh aw compile wiki-maintain wiki-capture-pr` and read the CHANGELOG for that version.
-- **Uninstall:** delete the `[code]` destinations listed in `kit.txt`, `.llm-wiki-version`, the two `wiki:*` package scripts, the `## Project wiki` section in `AGENTS.md`, and the `docs/wiki/log.md` line in `.gitattributes`. Keep or delete `docs/wiki/` and `docs/raw/` as you like: they are your content.
+- **Uninstall:** delete the `[code]` destinations listed in `kit.txt`, the compiled `.github/workflows/wiki-maintain.lock.yml` and `wiki-capture-pr.lock.yml` (GitHub keeps running them otherwise), `.llm-wiki-version`, the two `wiki:*` package scripts, the `## Project wiki` section in `AGENTS.md`, and the `docs/wiki/log.md` line in `.gitattributes`. Keep or delete `docs/wiki/` and `docs/raw/` as you like: they are your content.
 ## Daily use
 
 1. **Before planning,** the agent reads `docs/wiki/index.md` and the linked documents and pages it needs, and lists `Sources used:` in its plan. `AGENTS.md` tells it to; you only check the list.

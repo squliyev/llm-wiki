@@ -86,7 +86,7 @@ if [ -f "$stamp" ] && [ ! -L "$stamp" ]; then
     esac
   done <"$stamp"
 elif [ "$upgrade" -eq 1 ]; then
-  echo "warning: no .llm-wiki-version (installed before 0.2.0); using the options given, defaults for the rest" >&2
+  echo "warning: no .llm-wiki-version (installed before 0.2.0): pass your original --base, --reviewer and --no-schedule again; defaults are --base main, no reviewer, weekly schedule" >&2
 fi
 base=${base:-main}
 schedule=${schedule:-1}

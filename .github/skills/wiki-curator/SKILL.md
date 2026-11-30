@@ -64,7 +64,7 @@ A source listed under "Deleted sources" no longer exists, so there is nothing to
 - re-cite each claim to a file that still states it;
 - otherwise, strike the claim: `~~…~~ source deleted (date)`, never deleting it. A claim already struck `moved to Copilot Memory` keeps that marker and its key; never re-strike or reactivate it;
 - an open question citing it moves, struck as `~~…~~ source deleted (date)`, to `open-questions-archive.md` under the same heading;
-- remove the path from the page's `sources:`, and remove any `index.md` line for it.
+- remove the path from the page's `sources:`, and remove any `index.md` line for it. If that was the last source, write `sources: []`: lint accepts it once every claim on the page is struck and at least one is `source deleted`.
 
 ## capture
 Run it yourself, once per task, after a repo-changing task passes verification. Skip it for wiki-curator and `wiki:sync` work, including a dream. If verification failed: `capture: skipped — verification failed`. If `docs/wiki/SCHEMA.md` or `index.md` is missing: `capture: unavailable — wiki scaffold missing` (don't create one). Capture asks nothing: it writes what passes the gate, and the PR diff is where people review it. Steps 1–6 only prepare items; step 7 is the only step that writes the wiki or a source. In plan mode, capture writes nothing and doesn't dream: it reports the items it would write.

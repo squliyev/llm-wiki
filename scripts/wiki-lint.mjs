@@ -4,7 +4,7 @@
 // Freshness (a source changed or was never ingested) only warns, so editing an indexed doc or the
 // contract never blocks a commit; `npm run wiki:sync` fixes it.
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, relative, resolve } from "node:path";
 import { lintContext } from "./context-lint.mjs";
@@ -65,6 +65,9 @@ const FILE_EXT = new Set([
   "env",
   "lock",
 ]);
+
+/** @param {string} p */
+const isDir = (p) => statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false;
 
 /**
  * @param {string} root
@@ -592,12 +595,17 @@ function checkClaims(text, rel, { today, owners, missing, lesson, cfg, root }, e
   }
   return new Set([...keys, ...headings]);
 }
-/** @param {string} masked page text, fences blanked */
+/**
+ * A page may drop its last source once every claim on it is struck, at least one as `source deleted`;
+ * other struck receipts (moved to Copilot Memory, superseded) are history and stay as they are.
+ * @param {string} masked page text, fences blanked
+ */
 function allSourcesDeleted(masked) {
   const claims = body(masked).split("\n").filter((l) => l.startsWith("- "));
+  const tail = (/** @type {string} */ l) => l.slice(l.indexOf("~~", 4));
   return (
-    claims.length > 0 &&
-    claims.every((l) => l.startsWith("- ~~") && SOURCE_DELETED.test(l.slice(l.indexOf("~~", 4))))
+    claims.every((l) => l.startsWith("- ~~") && l.indexOf("~~", 4) > 0) &&
+    claims.some((l) => SOURCE_DELETED.test(tail(l)))
   );
 }
 /**
@@ -624,9 +632,10 @@ function citationBodies(claim) {
   return out;
 }
 /**
- * Cited file paths that don't exist. A bare token counts as a path only when it has a `/` and a
- * known file extension (so `design.md`, `§Headings` and symbols are skipped); placeholders (`<x>`),
- * URLs and `components/schemas/…` are skipped. Markdown links are left to checkLinks.
+ * Cited file paths that don't exist. A bare token counts as a path only when it has a `/` and either
+ * a file extension or a first segment that is a directory in the repo (so `design.md`, `owner/repo`,
+ * `§Headings` and symbols are skipped); placeholders (`<x>`), URLs and `components/schemas/…` are
+ * skipped. Markdown links, label included, are left to checkLinks, which resolves them per page.
  * @param {string} claim
  * @param {string} root
  */
@@ -634,14 +643,15 @@ function missingCitedPaths(claim, root) {
   /** @type {string[]} */
   const out = [];
   for (const cite of citationBodies(claim)) {
-    for (const tok of cite.replace(/\[([^\]]*)\]\([^()\s]*\)/g, "$1").split(/[\s,;]+/)) {
+    for (const tok of cite.replace(/\[[^\]]*\]\([^()\s]*\)/g, " ").split(/[\s,;]+/)) {
       let t = tok.replace(/^[`'"(]+/, "").replace(/[`'".,;:)]+$/, "");
       if (!t || /[<>*{}$]|:\/\//.test(t) || t.startsWith("components/schemas/")) continue;
       t = t.replace(/^[A-Za-z][\w-]*:(?=[^/\d])/, "").replace(/^\.\//, "");
       t = (t.split("#")[0] ?? "").replace(/:\d+(?:-\d+)?$/, "");
       const last = t.split("/").at(-1) ?? "";
-      const ext = last.includes(".") ? (last.split(".").at(-1) ?? "").toLowerCase() : "";
-      if (!t.includes("/") || t.startsWith("/") || !FILE_EXT.has(ext)) continue;
+      const hasExt = /\.[A-Za-z0-9]{1,10}$/.test(last);
+      if (!t.includes("/") || t.startsWith("/") || t.startsWith("../")) continue;
+      if (!hasExt && !isDir(join(root, t.split("/")[0] ?? ""))) continue;
       if (!existsSync(join(root, t))) out.push(t);
     }
   }

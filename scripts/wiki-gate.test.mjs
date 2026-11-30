@@ -404,3 +404,17 @@ test("pending sources: capture rejects only new ones, maintain rejects any", (t)
   assert.equal(r.code, 1);
   assert.match(r.out, /didn't record: pending {2}docs\/raw\/decisions\/2026-11-26-x\.md/);
 });
+
+test("the agent job's token stays read-only in both compiled workflows", () => {
+  for (const name of ["wiki-maintain", "wiki-capture-pr"]) {
+    const lock = readFileSync(fileURLToPath(new URL(`../.github/workflows/${name}.lock.yml`, import.meta.url)), "utf8");
+    const job = lock.split(/\n {2}agent:\n/)[1]?.split(/\n {2}[a-z_]+:\n/)[0] ?? "";
+    const perms = job.split(/\n {4}permissions:\n/)[1]?.split(/\n {4}\S/)[0] ?? "";
+    const grants = perms
+      .split("\n")
+      .map((l) => l.replace(/#.*$/, "").trim())
+      .filter(Boolean)
+      .sort();
+    assert.deepEqual(grants, ["contents: read", "copilot-requests: write", "pull-requests: read"], name);
+  }
+});

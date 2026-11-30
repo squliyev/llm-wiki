@@ -10,6 +10,10 @@ test("hasDispatch finds every YAML form of the trigger", () => {
   for (const yes of [
     "on: workflow_dispatch\n",
     "on: [push, workflow_dispatch]\n",
+    'on: "workflow_dispatch"\n',
+    'on: [push, "workflow_dispatch"]\n',
+    "on: {workflow_dispatch: {}}\n",
+    "on: { push: { branches: [main] }, 'workflow_dispatch': null }\n",
     "on:\n  push:\n    branches: [main]\n  workflow_dispatch:\n    inputs: {}\n",
     "on:\n  - push\n  - workflow_dispatch\n",
     '"on":\r\n  workflow_dispatch:\r\n',
@@ -24,6 +28,8 @@ test("hasDispatch finds every YAML form of the trigger", () => {
     "on:\n  push:\njobs:\n  workflow_dispatch:\n    runs-on: x\n",
     "# on: workflow_dispatch\nname: x\n",
     "name: workflow_dispatch\non: push\n",
+    "on: {push: {branches: [workflow_dispatch]}}\n",
+    'on: [push, "workflow_dispatch_x"]\n',
   ])
     assert.equal(hasDispatch(no), false, no);
 });

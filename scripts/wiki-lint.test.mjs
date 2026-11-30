@@ -1031,6 +1031,8 @@ test("claim-level citation paths must exist", () => {
         "- Gone code. (source: `src/b.ts`; rationale:docs/raw/x.md)",
         "- Gone link. (source: [n](../../nope.md))",
         "- Gone label. (source: rationale: docs/raw/y.md:3#top)",
+        "- Path label. (source: [../../design.md](../../design.md); see owner/repo and text/plain)",
+        "- Gone py. (source: src/gone.py, src/gone_dir, scripts/x)",
         "- ~~Old. (source: docs/old.md)~~ source deleted (2026-01-02)",
       ].join("\n") + "\n",
     ),
@@ -1038,7 +1040,7 @@ test("claim-level citation paths must exist", () => {
   const e = lintWiki(r).errors;
   assert.deepEqual(
     e.flatMap((x) => x.match(/cited file missing: (\S+)/)?.[1] ?? []),
-    ["docs/gone.md", "src/b.ts", "docs/raw/x.md", "docs/raw/y.md"],
+    ["docs/gone.md", "src/b.ts", "docs/raw/x.md", "docs/raw/y.md", "src/gone.py", "src/gone_dir"],
     e.join("\n"),
   );
   // A broken Markdown link is reported once, by the link check.
@@ -1046,8 +1048,10 @@ test("claim-level citation paths must exist", () => {
 });
 test("sources: [] is allowed only when every claim is struck as source deleted", () => {
   const deleted = "- ~~A rule. (source: docs/gone.md)~~ source deleted (2026-01-02)\n";
-  const ok = repo((sha) => pageWith(sha, deleted, " []"));
-  assert.deepEqual(lintWiki(ok.r).errors, []);
+  for (const claims of [deleted, `${deleted}- ~~Older. (source: docs/gone.md)~~ superseded by [y](rule.md) (2026-01-01)\n`]) {
+    const ok = repo((sha) => pageWith(sha, claims, " []"));
+    assert.deepEqual(lintWiki(ok.r).errors, [], claims);
+  }
   for (const claims of ["", `${deleted}- Live. (source: docs/design.md)\n`, "- ~~x~~ superseded by [y](rule.md) (2026-01-01)\n"]) {
     const bad = repo((sha) => pageWith(sha, claims, " []"));
     assert.match(lintWiki(bad.r).errors.join("\n"), /no sources/, JSON.stringify(claims));
